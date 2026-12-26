@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -46,6 +47,122 @@ func claveCorrecta(clave, guardada string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(cifrarCon(clave, sal, n)), []byte(guardada)) == 1
+}
+
+// coincide acepta la clave como se escribió y también en minúsculas y sin espacios alrededor, que es
+// como son las que da el juez. El tiempo que tarda depende solo de lo escrito, no de la cuenta.
+func coincide(clave, guardada string) bool {
+	if len(clave) > maxClave {
+		return false
+	}
+	comoVino := claveCorrecta(clave, guardada)
+	if facil := strings.ToLower(strings.TrimSpace(clave)); facil != clave {
+		return claveCorrecta(facil, guardada) || comoVino
+	}
+	return comoVino
+}
+
+const maxClave = 200
+
+// claveDebil dice qué le falta a una clave elegida por una persona, o nada si sirve.
+func claveDebil(clave string, u *Usuario) string {
+	minimo := 8
+	if u.Profe {
+		minimo = 12
+	}
+	facil := llano(clave)
+	distintas := map[rune]bool{}
+	for _, c := range facil {
+		distintas[c] = true
+	}
+	switch {
+	case len([]rune(clave)) < minimo:
+		return fmt.Sprintf("Tiene que tener %d letras o más. Tres palabras que no tengan que ver entre sí son fáciles de recordar.", minimo)
+	case len(clave) > maxClave:
+		return "Es demasiado larga."
+	case strings.TrimSpace(clave) != clave:
+		return "No puede empezar ni terminar con un espacio."
+	case !strings.ContainsFunc(facil, func(c rune) bool { return c >= 'a' && c <= 'z' }):
+		return "Con números solos se adivina rápido. Sumale letras."
+	case len(distintas) < 5:
+		return "Repite siempre las mismas letras."
+	}
+	for _, x := range append(strings.FieldsFunc(llano(u.Nombre+" "+u.Usuario), func(c rune) bool { return c < 'a' || c > 'z' }),
+		"contrasena", "password", "qwerty", "asdf", "12345", "informatica", "colegio") {
+		if len(x) >= 4 && strings.Contains(facil, x) {
+			return "Tiene algo muy fácil de adivinar: «" + x + "»."
+		}
+	}
+	return ""
+}
+
+func llano(t string) string { return quitaAcentos.Replace(strings.ToLower(t)) }
+
+func (s *Servidor) cuenta(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	return s.pagina(w, "cuenta", u, map[string]any{"Hecho": r.URL.Query().Get("hecho") != ""})
+}
+
+// cambiarClave pide la actual, para que nadie le cambie la clave a quien dejó la sesión abierta, y
+// cierra las demás sesiones: si alguien la sabía, queda afuera.
+func (s *Servidor) cambiarClave(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	mostrar := func(codigo int, error string) error {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(codigo)
+		return s.pagina(w, "cuenta", u, map[string]any{"Error": error})
+	}
+	quien := u.Usuario + " " + ip(r)
+	if s.intentos.frenado(quien) {
+		return mostrar(http.StatusTooManyRequests, "Hubo muchos intentos. Esperá 3 minutos.")
+	}
+	var guardada string
+	if err := s.base.db.QueryRow("SELECT clave FROM usuarios WHERE id = ?", u.ID).Scan(&guardada); err != nil {
+		return err
+	}
+	if !coincide(r.FormValue("actual"), guardada) {
+		s.intentos.fallo(quien)
+		return mostrar(http.StatusForbidden, "La clave actual no es esa.")
+	}
+	nueva := r.FormValue("nueva")
+	if nueva != r.FormValue("otra") {
+		return mostrar(http.StatusBadRequest, "Las dos veces tenés que escribir la misma clave nueva.")
+	}
+	if x := claveDebil(nueva, u); x != "" {
+		return mostrar(http.StatusBadRequest, x)
+	}
+	if coincide(nueva, guardada) {
+		return mostrar(http.StatusBadRequest, "Es la misma que ya tenías.")
+	}
+	esta := ""
+	if c, err := r.Cookie(galleta); err == nil {
+		esta = huella(c.Value)
+	}
+	if err := s.base.junto(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE usuarios SET clave = ? WHERE id = ?", cifrarClave(nueva), u.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM sesiones WHERE usuario_id = ? AND ficha <> ?", u.ID, esta)
+		return err
+	}); err != nil {
+		return err
+	}
+	http.Redirect(w, r, "/cuenta?hecho=1", http.StatusSeeOther)
+	return nil
+}
+
+// ClaveNuevaParaProfe es para el profe que perdió la suya: se pide desde la terminal del servidor.
+func (b *Base) ClaveNuevaParaProfe(usuario string) (string, error) {
+	var id int64
+	if b.db.QueryRow("SELECT id FROM usuarios WHERE usuario = ? AND profe", strings.ToLower(usuario)).Scan(&id) != nil {
+		return "", fmt.Errorf("no hay ningún profe con el usuario %s", usuario)
+	}
+	clave := claveNueva()
+	return clave, b.junto(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE usuarios SET clave = ? WHERE id = ?", cifrarClave(clave), id); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM sesiones WHERE usuario_id = ?", id)
+		return err
+	})
 }
 
 // Palabras cortas, sin acentos ni ñ, fáciles de dictar en un aula.
@@ -212,7 +329,7 @@ func (s *Servidor) entrar(w http.ResponseWriter, r *http.Request) error {
 	var id int64
 	guardada := claveFalsa // se compara igual, para no delatar qué usuarios existen
 	s.base.db.QueryRow("SELECT id, clave FROM usuarios WHERE usuario = ? AND activo", usuario).Scan(&id, &guardada)
-	if ok := claveCorrecta(strings.ToLower(strings.TrimSpace(r.FormValue("clave"))), guardada); !ok || id == 0 {
+	if ok := coincide(r.FormValue("clave"), guardada); !ok || id == 0 {
 		s.intentos.fallo(quien)
 		return mostrar(http.StatusUnauthorized, "El usuario o la clave no coinciden.")
 	}

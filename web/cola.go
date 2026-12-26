@@ -205,6 +205,7 @@ func (s *Servidor) recogerTarea(t *Tarea) error {
 		}
 	}
 	_, err = s.base.hacer("UPDATE tareas SET recogida = 1 WHERE id = ?", t.ID)
+	s.recienJuntado.Store(true)
 	s.cola.avisar()
 	return err
 }

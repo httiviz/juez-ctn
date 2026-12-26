@@ -26,17 +26,34 @@
 <section class="no-imprimir"><h2>Sumar alumnos</h2>
 <form method="post" action="/profe/curso/{{.Curso.ID}}/alumnos" class="pila"><label>Un alumno por renglón, como «Benítez, Ana María»
 <textarea name="lista" rows="8" required></textarea></label><button>Crear usuarios</button></form></section>
+<section class="no-imprimir"><h2>Profes de este curso</h2><p class="nota">Ven a los alumnos y les pueden dar claves nuevas. Las tareas de cada uno las ve solo él, salvo que las comparta.</p>{{template "socios" .Profes}}</section>
+{{template "pie"}}{{end}}
+
+{{define "socios"}}{{$s := .}}
+<ul class="socios">{{range .Socios}}<li><span>{{.Nombre}}{{if .Dueno}} <span class="nota">puede sumar y sacar</span>{{end}}</span>
+{{if and (not .Dueno) (or $s.Mando (eq .ID $s.Yo))}}<form method="post" action="{{$s.Ruta}}"><button class="suelto" name="sacar" value="{{.ID}}">{{if eq .ID $s.Yo}}Irme{{else}}Sacar{{end}}</button></form>{{end}}</li>{{end}}</ul>
+{{if .Otros}}<form method="post" action="{{.Ruta}}" class="renglon"><label class="corto">Sumar a otro profe <select name="sumar" required><option value="">Elegí</option>{{range .Otros}}<option value="{{.ID}}">{{.Nombre}}</option>{{end}}</select></label><button class="suave">Sumar</button></form>{{end}}{{end}}
+
+{{define "registro"}}{{template "cabeza" dict "Titulo" "Registro" "Clase" "" "Yo" .Yo}}
+<h1>Registro</h1>
+<p class="bajada">Quién cambió notas, claves, horarios y casos en tus cursos y tareas. No se puede borrar.</p>
+{{if .Respaldo}}<p class="{{if .Viejo}}alerta{{else}}nota{{end}}">El último respaldo de todo se hizo {{fecha .Respaldo}}.{{if .Viejo}} Tendría que haber uno por día: avisale a quien cuida el servidor.{{end}}</p>{{else}}<p class="alerta">Todavía no hay ningún respaldo.</p>{{end}}
+{{if .Apuntes}}<div class="rollo"><table class="apuntes"><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué hizo</th><th>Dónde</th></tr></thead><tbody>{{range .Apuntes}}<tr><td>{{fecha .Hora}}</td><td>{{.Profe}}</td><td>{{.Hizo}}{{with .Alumno}}<small>{{.}}</small>{{end}}</td>
+<td>{{if .Tarea}}<a href="/profe/tarea/{{.TareaID}}{{if .AlumnoID}}/alumno/{{.AlumnoID}}{{end}}">{{.Tarea}}</a>{{else}}{{.Dice}}{{end}}</td></tr>{{end}}</tbody></table></div>
+{{if .Lleno}}<p class="nota">Se muestran los últimos {{.Hasta}}.</p>{{end}}{{else}}<p>Todavía no hay cambios anotados.</p>{{end}}
 {{template "pie"}}{{end}}
 
 {{define "ejercicios"}}{{template "cabeza" dict "Titulo" "Ejercicios" "Clase" "" "Yo" .Yo}}
 <div class="titular"><h1>Ejercicios</h1><a class="boton" href="/profe/ejercicio/nuevo">Nuevo ejercicio</a></div>
 {{range .Grupos}}<section><h2>{{or .Nombre "Ejercicios sueltos"}}</h2>
-<ul class="tareas">{{range .Ejercicios}}<li><a href="/profe/ejercicio/{{.ID}}"><b>{{.Titulo}}</b><span>{{if eq .Lenguajes "respuesta"}}Respuesta escrita{{else}}{{.Lenguajes}}{{end}}</span><span>{{if .Comprobado}}Comprobado{{else}}<strong>Sin comprobar</strong>{{end}}</span></a></li>{{end}}</ul></section>{{end}}
+<ul class="tareas">{{range .Ejercicios}}<li><a href="/profe/ejercicio/{{.ID}}"><b>{{.Titulo}}{{if and .ProfeID (ne .ProfeID $.Yo.ID)}}<small>De {{.Profe}}</small>{{else if and .ProfeID .Compartido}}<small>Tuyo, compartido</small>{{end}}</b><span>{{if eq .Lenguajes "respuesta"}}Respuesta escrita{{else}}{{.Lenguajes}}{{end}}{{with .Temas}}<small>{{.}}</small>{{end}}</span><span>{{if .Comprobado}}Comprobado{{else}}<strong>Sin comprobar</strong>{{end}}</span></a></li>{{end}}</ul></section>{{end}}
 {{template "pie"}}{{end}}
 
 {{define "ejercicio"}}{{template "cabeza" dict "Titulo" (or .E.Titulo "Ejercicio nuevo") "Clase" "ancha" "Yo" .Yo}}
 <h1>{{or .E.Titulo "Ejercicio nuevo"}}</h1>
-{{if .Guardado}}<p class="{{if .E.Comprobado}}exito{{else}}alerta{{end}}" role="status">Guardado. {{if .E.Comprobado}}Tu solución pasa todos los casos.{{else if .Informe}}Tu solución no pasa todos los casos: revisá cuál de los dos está mal antes de usarlo.{{else}}Falta tu solución: sin ella no se sabe si los casos están bien escritos, y el juez no puede inventar datos nuevos.{{end}}</p>{{end}}
+{{if .Guardado}}<p class="{{if .E.Comprobado}}exito{{else}}alerta{{end}}" role="status">{{if .Copia}}Quedó una copia tuya, y el original no cambió. {{else}}Guardado. {{end}}{{if .E.Comprobado}}Tu solución pasa todos los casos.{{else if .Informe}}Tu solución no pasa todos los casos: revisá cuál de los dos está mal antes de usarlo.{{else}}Falta tu solución: sin ella no se sabe si los casos están bien escritos, y el juez no puede inventar datos nuevos.{{end}}</p>{{end}}
+{{if and .Guardado .Usan}}<p class="nota">Lo {{if eq (len .Usan) 1}}usa una tarea tuya{{else}}usan {{len .Usan}} tareas tuyas{{end}}: {{range $i, $t := .Usan}}{{if $i}}, {{end}}<a href="/profe/tarea/{{$t.ID}}">{{$t.Titulo}}</a>{{end}}. Si ya hay entregas, tocá ahí «Volver a corregir» para que cuenten los casos nuevos.</p>{{end}}
+{{if .Ajeno}}<p class="aparte">{{if .E.ProfeID}}Es de {{.E.Profe}}.{{else}}Este ejercicio viene con el juez y lo usan todos los profes.{{end}} Si lo cambiás, se guarda como una copia tuya.</p>{{end}}
 {{if .SinLimites}}<p class="nota">El juez va a inventar datos parecidos a tus casos. Si tu enunciado pone límites, agregá entre los casos un renglón como <code>datos: largo 1..50, números 0..100</code>.</p>{{end}}
 <form method="post" action="/profe/ejercicio/{{or .E.ID "nuevo"}}" class="dos">
   <button class="saltar" tabindex="-1" aria-hidden="true">Guardar</button>{{/* el que usa la tecla Enter */}}
@@ -44,6 +61,7 @@
     {{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
     <label>Título <input name="titulo" value="{{.E.Titulo}}" required maxlength="120"></label>
     <label>Grupo, para encontrarlo después <input name="grupo" value="{{.E.Grupo}}" maxlength="120" placeholder="Examen de junio"></label>
+    <label>Temas, separados por comas <input name="temas" value="{{.E.Temas}}" maxlength="300" placeholder="vectores, funciones"></label>
     <label>Enunciado <textarea name="enunciado" rows="9">{{.E.Enunciado}}</textarea></label>
     <label>Tu solución <textarea class="codigo" name="solucion" rows="14">
 {{.E.Solucion}}</textarea></label>
@@ -88,7 +106,9 @@
         <dt><code>controla: fugas</code></dt><dd>Hay que liberar con free toda la memoria pedida.</dd>
         <dt><code>5 =&gt; 8 // el caso del límite</code></dt><dd>Lo que va después de // se le muestra al que falla ese caso, aunque sea oculto.</dd>
       </dl></details>
-    <button data-espera="Comprobando…">Guardar y comprobar</button>
+    {{if and .Ajeno .Usan}}<fieldset><label><input type="checkbox" name="reemplazar" value="1" checked> <span>Usar mi copia en {{if eq (len .Usan) 1}}la tarea{{else}}las tareas{{end}} donde ya está: {{range $i, $t := .Usan}}{{if $i}}, {{end}}{{$t.Titulo}}{{end}}</span></label></fieldset>{{end}}
+    <fieldset><label><input type="checkbox" name="compartido" value="1"{{if and .E.Compartido (not .Ajeno)}} checked{{end}}> Que los demás profes lo vean y lo puedan usar</label></fieldset>
+    <button data-espera="Comprobando…">{{if .Ajeno}}Guardar una copia y comprobar{{else}}Guardar y comprobar{{end}}</button>
   </div>
 </form>
 {{with .Informe}}{{template "informe" dict "Informe" .}}{{end}}
@@ -129,7 +149,8 @@
 <div data-refrescar="3000">{{template "tablero-parte" .}}</div>
 <details class="mas"><summary>Más opciones</summary>
   <form method="post" action="/profe/tarea/{{$t.ID}}/recorregir" class="renglon"><p>Si arreglaste un caso mal escrito, volvé a corregir todas las entregas.</p><button class="suave">Volver a corregir</button></form>
-  <form method="post" action="/profe/tarea/{{$t.ID}}/borrar" class="renglon"><label>Para borrar la tarea con todas sus entregas, escribí su título <input name="confirmar" autocomplete="off"></label><button class="suave">Borrar para siempre</button></form>
+  <h2>Quién la ve y pone notas</h2>{{template "socios" .Profes}}
+  {{if .Profes.Mando}}<form method="post" action="/profe/tarea/{{$t.ID}}/borrar" class="renglon"><label>Para borrar la tarea con todas sus entregas, escribí su título <input name="confirmar" autocomplete="off"></label><button class="suave">Borrar para siempre</button></form>{{end}}
 </details>
 {{template "pie"}}{{end}}
 
@@ -150,6 +171,7 @@
 <div class="titular"><div><h1>{{.Alumno.Nombre}}</h1><p class="bajada">{{.Alumno.Curso}}. El juez sugiere {{num .Suma}} de {{num .Total}} puntos.</p></div></div>
 <form method="post" class="renglon"><label class="corto">Puntos finales <input name="puntos" inputmode="decimal" placeholder="{{num .Suma}}" value="{{with .Nota}}{{if .Puntos}}{{num .Puntos}}{{end}}{{end}}"></label>
 <label>Comentario para el alumno <input name="comentario" maxlength="1000" value="{{with .Nota}}{{.Comentario}}{{end}}"></label><button>Guardar nota</button></form>
+{{with .Historia}}<details class="historia"><summary>{{if eq (len .) 1}}Un cambio{{else}}{{len .}} cambios{{end}} en esta nota</summary><ul class="avisos">{{range .}}<li><b>{{.Profe}}</b>, {{fecha .Hora}}. {{.Hizo}}</li>{{end}}</ul></details>{{end}}
 {{range .Partes}}<section class="parte"><h2>{{.Ejercicio.Titulo}}</h2>
 {{with .Vista}}<div class="dos"><div>{{template "codigo" .Renglon}}<p class="nota">Es su mejor entrega, de {{.Cantidad}} en total.</p></div><div>{{template "informe" dict "Informe" .Informe}}</div></div>{{else}}<p>No entregó.</p>{{end}}</section>{{end}}
 {{with .Eventos}}<section><h2>Durante el examen</h2><ul class="avisos">{{range .}}<li><b>{{horaSeg .Hora}}</b> {{if eq .Tipo "salio"}}Salió de la pestaña {{.Dato}} segundos{{else}}Cambió de computadora: de {{.Dato}}{{end}}</li>{{end}}</ul></section>{{end}}

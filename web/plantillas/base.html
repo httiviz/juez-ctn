@@ -19,9 +19,10 @@
     <a href="/">Tareas</a>
     <a href="/profe/ejercicios">Ejercicios</a>
     <a href="/profe/cursos">Cursos</a>
+    <a href="/profe/registro">Registro</a>
     {{end}}
   </nav>
-  <form method="post" action="/salir" class="yo"><span>{{.Yo.Nombre}}</span><button class="suelto">Salir</button></form>
+  <form method="post" action="/salir" class="yo"><a href="/cuenta">{{.Yo.Nombre}}</a><button class="suelto">Salir</button></form>
   {{else if eq .Clase "portada"}}
   <nav aria-label="Secciones"><a href="#muestra">Cómo corrige</a><a href="#quienes">Para quién es</a><a href="#examen">En un examen</a></nav>
   <a class="pildora" href="/entrar">Entrar</a>
@@ -47,6 +48,22 @@
     <button>Entrar</button>
   </form>
 </div>
+{{template "pie"}}{{end}}
+
+{{define "cuenta"}}{{template "cabeza" dict "Titulo" "Tu cuenta" "Clase" "" "Yo" .Yo}}
+<h1>Tu cuenta</h1>
+<p class="bajada">{{.Yo.Nombre}}. Entrás con el usuario <code>{{.Yo.Usuario}}</code>.</p>
+{{if .Hecho}}<p class="exito" role="status">Ya tenés la clave nueva. Se cerraron las sesiones que había en otras computadoras.</p>{{end}}
+<h2>Cambiar la clave</h2>
+{{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/cuenta" class="pila corto">
+  <input type="hidden" name="usuario" value="{{.Yo.Usuario}}" autocomplete="username">
+  <label>Clave de ahora <input name="actual" type="password" autocomplete="current-password" required maxlength="200"></label>
+  <label>Clave nueva <input name="nueva" type="password" autocomplete="new-password" required maxlength="200" minlength="{{if .Yo.Profe}}12{{else}}8{{end}}"></label>
+  <label>Otra vez la nueva <input name="otra" type="password" autocomplete="new-password" required maxlength="200"></label>
+  <p class="nota">{{if .Yo.Profe}}Doce{{else}}Ocho{{end}} letras o más. Tres palabras que no tengan que ver entre sí son fáciles de recordar y difíciles de adivinar.{{if not .Yo.Profe}} Si te la olvidás, tu profe te da una nueva.{{end}}</p>
+  <button>Cambiar la clave</button>
+</form>
 {{template "pie"}}{{end}}
 
 {{define "error"}}{{template "cabeza" dict "Titulo" "Aviso" "Clase" "" "Yo" .Yo}}

@@ -59,7 +59,29 @@ type cliente struct {
 	id int64
 }
 
+// repartir le da a todos los profes todo lo que hay, como cuando era un solo profe por colegio.
+func (p *prueba) repartir() {
+	p.Helper()
+	for _, q := range []string{"INSERT INTO curso_profes SELECT c.id, u.id, 1 FROM cursos c, usuarios u WHERE u.profe ON CONFLICT DO NOTHING",
+		"INSERT INTO tarea_profes SELECT t.id, u.id, 1 FROM tareas t, usuarios u WHERE u.profe ON CONFLICT DO NOTHING"} {
+		if _, err := p.base.db.Exec(q); err != nil {
+			p.Fatal(err)
+		}
+	}
+}
+
+// entrar crea una cuenta y entra con ella. Un profe creado así ve todo lo que haya.
 func (p *prueba) entrar(nombre string, profe bool, curso int64) *cliente {
+	p.Helper()
+	c := p.aparte(nombre, profe, curso)
+	if profe {
+		p.repartir()
+	}
+	return c
+}
+
+// aparte crea un profe que solo ve lo que él haga.
+func (p *prueba) aparte(nombre string, profe bool, curso int64) *cliente {
 	p.Helper()
 	u, clave, err := p.base.CrearUsuario(nombre, "", profe, curso)
 	if err != nil {
@@ -111,6 +133,7 @@ func (p *prueba) curso(nombre string) int64 {
 	if err != nil {
 		p.Fatal(err)
 	}
+	p.repartir()
 	return n
 }
 
@@ -129,6 +152,7 @@ func (p *prueba) tarea(tipo string, abre, cierra int, cursos ...int64) int64 {
 		p.base.hacer("INSERT INTO tarea_cursos VALUES (?,?)", t, x)
 	}
 	p.base.hacer("INSERT INTO tarea_ejercicios VALUES (?,1,0,10), (?,2,1,10)", t, t)
+	p.repartir()
 	return t
 }
 

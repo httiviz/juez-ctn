@@ -18,6 +18,9 @@ func (s *Servidor) tareaPara(u *Usuario, id int64) (*Tarea, error) {
 	if !u.Profe {
 		consulta += " AND EXISTS (SELECT 1 FROM tarea_cursos tc WHERE tc.tarea_id = t.id AND tc.curso_id = ?)"
 		args = append(args, u.CursoID)
+	} else {
+		consulta += " AND t.id IN (" + tareasDeProfe + "?)"
+		args = append(args, u.ID)
 	}
 	t, err := una(s.base, (*Tarea).campos, consulta, args...)
 	if err == nil && t == nil {
@@ -28,7 +31,7 @@ func (s *Servidor) tareaPara(u *Usuario, id int64) (*Tarea, error) {
 
 func (s *Servidor) inicio(w http.ResponseWriter, r *http.Request, u *Usuario) error {
 	if u.Profe {
-		ts, err := filas(s.base, (*Tarea).campos, verTareas+"ORDER BY t.abre DESC")
+		ts, err := filas(s.base, (*Tarea).campos, verTareas+"WHERE t.id IN ("+tareasDeProfe+"?) ORDER BY t.abre DESC", u.ID)
 		if err != nil {
 			return err
 		}

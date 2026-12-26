@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -33,7 +34,8 @@ type Servidor struct {
 	paginas  *template.Template
 	muestras []muestra
 
-	proponiendo sync.Mutex
+	proponiendo   sync.Mutex
+	recienJuntado atomic.Bool // terminó un examen: toca respaldar
 
 	mu     sync.Mutex
 	vistos map[[2]int64]visto // última señal de cada alumno en cada examen
@@ -191,6 +193,12 @@ func (s *Servidor) Manejador() http.Handler {
 	m.HandleFunc("GET /entrega/{id}", s.con(false, s.verEntrega))
 	m.HandleFunc("GET /tarea/{t}/tabla", s.con(false, s.tabla))
 
+	m.HandleFunc("GET /cuenta", s.con(false, s.cuenta))
+	m.HandleFunc("POST /cuenta", s.con(false, s.cambiarClave))
+
+	m.HandleFunc("GET /profe/registro", s.con(true, s.registro))
+	m.HandleFunc("POST /profe/curso/{id}/profes", s.con(true, s.cambiarSocios("curso")))
+	m.HandleFunc("POST /profe/tarea/{id}/profes", s.con(true, s.cambiarSocios("tarea")))
 	m.HandleFunc("GET /profe/cursos", s.con(true, s.cursos))
 	m.HandleFunc("POST /profe/cursos", s.con(true, s.crearCurso))
 	m.HandleFunc("GET /profe/curso/{c}", s.con(true, s.curso))

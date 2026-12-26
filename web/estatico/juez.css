@@ -146,6 +146,13 @@ summary { cursor: pointer; font-weight: 700; }
 .guia dt { margin-top: .5rem; }
 .guia dd { margin: 0; color: var(--cuero); }
 
+.socios { list-style: none; margin: 0; padding: 0; max-width: 40rem; }
+.socios li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-bottom: 1px solid var(--linea); }
+.aparte { border-left: 6px solid var(--dorado); background: var(--tiza); padding: .6rem 1rem; max-width: none; }
+.apuntes td:first-child { white-space: nowrap; }
+.pila.corto { max-width: 26rem; }
+.pila.corto input { max-width: none; }
+
 .grupo { border-top: 1px solid var(--linea); padding: .9rem 0; }
 .grupo h3 { font-size: 1.0625rem; margin: 0 0 .4rem; }
 .grupo ul { list-style: none; margin: 0; padding: 0; }
@@ -271,7 +278,7 @@ summary { cursor: pointer; font-weight: 700; }
   main { padding-top: 1.25rem; }
   h1 { font-size: 1.75rem; }
   .tareas a { grid-template-columns: minmax(0, 1fr); }
-  .yo span { display: none; }
+  .yo a { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .marca { font-size: 1.0625rem; }
   .marca b { max-width: 8.5rem; }
   .marca span { display: none; }

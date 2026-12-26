@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -58,6 +59,18 @@ CREATE TABLE IF NOT EXISTS eventos (
   id INTEGER PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   tarea_id INTEGER NOT NULL REFERENCES tareas(id) ON DELETE CASCADE, tipo TEXT NOT NULL, dato TEXT NOT NULL DEFAULT '', hora INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS eventos_por_tarea ON eventos (tarea_id, usuario_id);
+CREATE TABLE IF NOT EXISTS curso_profes (
+  curso_id INTEGER NOT NULL REFERENCES cursos(id) ON DELETE CASCADE, profe_id INTEGER NOT NULL REFERENCES usuarios(id),
+  dueno INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (curso_id, profe_id));
+CREATE TABLE IF NOT EXISTS tarea_profes (
+  tarea_id INTEGER NOT NULL REFERENCES tareas(id) ON DELETE CASCADE, profe_id INTEGER NOT NULL REFERENCES usuarios(id),
+  dueno INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tarea_id, profe_id));
+CREATE TABLE IF NOT EXISTS registro (
+  id INTEGER PRIMARY KEY, hora INTEGER NOT NULL, profe_id INTEGER NOT NULL, profe TEXT NOT NULL, hizo TEXT NOT NULL,
+  curso_id INTEGER NOT NULL DEFAULT 0, tarea_id INTEGER NOT NULL DEFAULT 0, alumno_id INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS registro_por_tarea ON registro (tarea_id, alumno_id);
+CREATE TRIGGER IF NOT EXISTS registro_no_se_cambia BEFORE UPDATE ON registro BEGIN SELECT RAISE(ABORT, 'el registro no se cambia'); END;
+CREATE TRIGGER IF NOT EXISTS registro_no_se_borra BEFORE DELETE ON registro BEGIN SELECT RAISE(ABORT, 'el registro no se borra'); END;
 `
 
 // columnasNuevas son las que les faltan a las bases creadas con una versión anterior.
@@ -65,9 +78,23 @@ var columnasNuevas = []string{
 	"ejercicios ADD COLUMN grupo TEXT NOT NULL DEFAULT ''",
 	"entregas ADD COLUMN gano REAL NOT NULL DEFAULT 0",
 	"entregas ADD COLUMN peso REAL NOT NULL DEFAULT 0",
+	"ejercicios ADD COLUMN temas TEXT NOT NULL DEFAULT ''",
+	"ejercicios ADD COLUMN profe_id INTEGER REFERENCES usuarios(id)", // vacío: viene con el juez
+	"ejercicios ADD COLUMN compartido INTEGER NOT NULL DEFAULT 0",
 }
 
-type Base struct{ db *sql.DB }
+// repartir le da dueño a lo que se cargó cuando todos los profes veían todo. Nadie pierde nada: lo
+// que ya había sigue siendo de todos los que estaban.
+const repartir = `
+INSERT INTO curso_profes SELECT c.id, u.id, 1 FROM cursos c, usuarios u WHERE u.profe;
+INSERT INTO tarea_profes SELECT t.id, u.id, 1 FROM tareas t, usuarios u WHERE u.profe;
+UPDATE ejercicios SET profe_id = (SELECT id FROM usuarios WHERE profe) WHERE archivo IS NULL AND (SELECT count(*) FROM usuarios WHERE profe) = 1;
+`
+
+type Base struct {
+	db      *sql.DB
+	Carpeta string // donde van los respaldos
+}
 
 // Abrir abre o crea la base de datos.
 func Abrir(ruta string) (*Base, error) {
@@ -78,6 +105,17 @@ func Abrir(ruta string) (*Base, error) {
 	}
 	// Una sola conexión: SQLite escribe de a uno, y así nunca aparece "database is locked".
 	db.SetMaxOpenConns(1)
+	var tablas, conDueno int
+	if err := db.QueryRow("SELECT count(*), count(CASE WHEN name = 'curso_profes' THEN 1 END) FROM sqlite_master WHERE type = 'table'").Scan(&tablas, &conDueno); err != nil {
+		return nil, fmt.Errorf("base %s: %w", ruta, err)
+	}
+	vieja := tablas > 0 && conDueno == 0
+	b := &Base{db: db, Carpeta: filepath.Join(filepath.Dir(ruta), "respaldos")}
+	if vieja { // antes de cambiarle la forma, una copia
+		if _, err := b.RespaldarAhora("antes-de-actualizar"); err != nil {
+			return nil, fmt.Errorf("no se pudo respaldar la base antes de actualizarla: %w", err)
+		}
+	}
 	if _, err := db.Exec(esquema); err != nil {
 		return nil, fmt.Errorf("base %s: %w", ruta, err)
 	}
@@ -86,16 +124,15 @@ func Abrir(ruta string) (*Base, error) {
 			return nil, fmt.Errorf("base %s: %w", ruta, err)
 		}
 	}
-	return &Base{db}, nil
+	if vieja {
+		if _, err := db.Exec("BEGIN;" + repartir + "COMMIT"); err != nil {
+			return nil, fmt.Errorf("base %s: %w", ruta, err)
+		}
+	}
+	return b, nil
 }
 
 func (b *Base) Cerrar() error { return b.db.Close() }
-
-// Respaldar deja una copia completa y coherente aunque haya un examen en curso.
-func (b *Base) Respaldar(destino string) error {
-	_, err := b.db.Exec("VACUUM INTO ?", destino)
-	return err
-}
 
 func ahora() int64 { return time.Now().UnixMilli() }
 
@@ -197,14 +234,19 @@ type Ejercicio struct {
 	Solucion         string
 	SolucionLenguaje string
 	Comprobado       bool
+	ProfeID          int64 // 0: viene con el juez
+	Profe            string
+	Compartido       bool
 	Puntos           float64 // solo dentro de una tarea
 }
 
 func (e *Ejercicio) campos() []any {
-	return []any{&e.ID, &e.Titulo, &e.Lenguajes, &e.Funciones, &e.Enunciado, &e.Casos, &e.Solucion, &e.SolucionLenguaje, &e.Comprobado, &e.Grupo, &e.Puntos}
+	return []any{&e.ID, &e.Titulo, &e.Lenguajes, &e.Funciones, &e.Enunciado, &e.Casos, &e.Solucion, &e.SolucionLenguaje, &e.Comprobado, &e.Grupo,
+		&e.Temas, &e.ProfeID, &e.Profe, &e.Compartido, &e.Puntos}
 }
 
-const camposEjercicio = `e.id, e.titulo, e.lenguajes, e.funciones, e.enunciado, e.casos, e.solucion, e.solucion_lenguaje, e.comprobado, e.grupo`
+const camposEjercicio = `e.id, e.titulo, e.lenguajes, e.funciones, e.enunciado, e.casos, e.solucion, e.solucion_lenguaje, e.comprobado, e.grupo,
+  e.temas, coalesce(e.profe_id, 0), coalesce((SELECT nombre FROM usuarios WHERE id = e.profe_id), ''), e.compartido`
 
 func (b *Base) ejercicio(id int64) (*Ejercicio, error) {
 	return una(b, (*Ejercicio).campos, "SELECT "+camposEjercicio+", 0 FROM ejercicios e WHERE id = ?", id)
@@ -377,7 +419,9 @@ func (b *Base) ImportarEjercicio(archivo, texto, solucion string) error {
 	if f.Lenguajes == "respuesta" {
 		en = "respuesta"
 	}
-	_, err = b.hacer(`INSERT INTO ejercicios (archivo, titulo, grupo, lenguajes, funciones, enunciado, casos, solucion, solucion_lenguaje, comprobado)
-	  VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, archivo, f.Titulo, f.Grupo, f.Lenguajes, strings.TrimSpace(f.Funciones), f.Enunciado, f.Casos, solucion, en, solucion != "")
+	// Si ya estaba no se toca, salvo para ponerle los temas que antes no tenía.
+	_, err = b.hacer(`INSERT INTO ejercicios (archivo, titulo, grupo, lenguajes, funciones, enunciado, casos, solucion, solucion_lenguaje, comprobado, temas, compartido)
+	  VALUES (?,?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT DO UPDATE SET temas = excluded.temas WHERE temas = ''`,
+		archivo, f.Titulo, f.Grupo, f.Lenguajes, strings.TrimSpace(f.Funciones), f.Enunciado, f.Casos, solucion, en, solucion != "", f.Temas)
 	return err
 }

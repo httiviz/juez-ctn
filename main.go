@@ -2,8 +2,10 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/tls"
 	"embed"
 	"errors"
 	"flag"
@@ -38,11 +40,18 @@ const ayuda = `Uso: juez <comando>
 
   preparar                              arma la imagen donde corre el código ajeno (una vez, con internet)
   profe "Nombre Apellido" usuario       crea la cuenta de un profe y muestra su clave
+  clave usuario                         le da una clave nueva a un profe que perdió la suya
+  pasar usuario otro                    le pasa a otro profe los cursos, tareas y ejercicios de uno
   servir [-puerto 8090] [-red]          enciende la página; con -red la ven las demás PC de la red
   respaldar archivo.db                  copia la base, también durante un examen
   corregir ejercicio.txt entrega...     corrige archivos .c o .py desde la terminal
 
 Con -datos carpeta se elige dónde se guarda todo (por defecto, ./datos).
+
+Con -red la página va cifrada, con un certificado que hace el juez. Otras opciones de servir:
+  -certificado sitio.crt -llave sitio.key   usa un certificado de verdad
+  -sin-cifrar                               no cifra: cualquiera en la red puede ver las claves
+  -respaldos carpeta                        dónde van las copias diarias (por defecto, datos/respaldos)
 `
 
 func main() {
@@ -55,7 +64,12 @@ func main() {
 	f.Usage = func() { fmt.Print(ayuda) }
 	datos := f.String("datos", "datos", "")
 	puerto := f.Int("puerto", 8090, "")
-	red := f.Bool("red", false, "")
+	var o opciones
+	f.BoolVar(&o.red, "red", false, "")
+	f.BoolVar(&o.sinCifrar, "sin-cifrar", false, "")
+	f.StringVar(&o.certificado, "certificado", "", "")
+	f.StringVar(&o.llave, "llave", "", "")
+	f.StringVar(&o.respaldos, "respaldos", "", "")
 	f.Parse(os.Args[2:])
 
 	var err error
@@ -63,7 +77,25 @@ func main() {
 	case "preparar":
 		err = juez.Preparar(containerfile, os.Stdout)
 	case "servir":
-		err = servir(*datos, *puerto, *red)
+		err = servir(*datos, *puerto, o)
+	case "clave":
+		err = con(*datos, func(b *web.Base) error {
+			if f.NArg() != 1 {
+				return errors.New("uso: juez clave usuario")
+			}
+			clave, err := b.ClaveNuevaParaProfe(f.Arg(0))
+			if err == nil {
+				fmt.Printf("Clave nueva: %s\n", clave)
+			}
+			return err
+		})
+	case "pasar":
+		err = con(*datos, func(b *web.Base) error {
+			if f.NArg() != 2 {
+				return errors.New("uso: juez pasar usuario-que-se-va usuario-que-queda")
+			}
+			return b.PasarTodo(f.Arg(0), f.Arg(1))
+		})
 	case "profe":
 		err = con(*datos, func(b *web.Base) error {
 			if f.NArg() != 2 {
@@ -109,11 +141,50 @@ func con(carpeta string, f func(*web.Base) error) error {
 	return f(b)
 }
 
-func servir(carpeta string, puerto int, red bool) error {
+type opciones struct {
+	red, sinCifrar                bool
+	certificado, llave, respaldos string
+}
+
+// cifrado prepara el certificado. Sin configuración, la página va sin cifrar.
+func (o opciones) cifrado(carpeta string) (c *tls.Config, aviso string, err error) {
+	switch {
+	case (o.certificado == "") != (o.llave == ""):
+		return nil, "", errors.New("-certificado y -llave van juntos")
+	case o.sinCifrar && o.certificado != "":
+		return nil, "", errors.New("-sin-cifrar no va con -certificado")
+	case o.certificado != "":
+		par, err := tls.LoadX509KeyPair(o.certificado, o.llave)
+		return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{par}}, "", err
+	case o.sinCifrar && o.red:
+		return nil, "OJO: sin cifrar, cualquiera en la red puede ver las claves de los alumnos.\n", nil
+	case !o.red:
+		return nil, "", nil // no sale de esta máquina
+	}
+	propios := filepath.Join(carpeta, "https")
+	c, huella, err := web.Certificados(propios)
+	return c, fmt.Sprintf("\nPara que el navegador no desconfíe, instalá una sola vez en cada PC el archivo\n  %s\nLlevalo en un pendrive. Su huella SHA-256 es\n  %s\n",
+		filepath.Join(propios, "juez-ctn.crt"), huella), err
+}
+
+// sinRuido calla los avisos de cada navegador que todavía no tiene instalado el certificado.
+type sinRuido struct{}
+
+func (sinRuido) Write(b []byte) (int, error) {
+	if !bytes.Contains(b, []byte("TLS handshake error")) {
+		log.Print(strings.TrimSpace(string(b)))
+	}
+	return len(b), nil
+}
+
+func servir(carpeta string, puerto int, o opciones) error {
 	if !juez.HayImagen() {
 		return errors.New("falta la imagen de corrección: corré primero «juez preparar»")
 	}
 	return con(carpeta, func(b *web.Base) error {
+		if o.respaldos != "" {
+			b.Carpeta = o.respaldos
+		}
 		err := fs.WalkDir(ejercicios, ".", func(ruta string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
@@ -141,25 +212,40 @@ func servir(carpeta string, puerto int, red bool) error {
 		if err != nil {
 			return err
 		}
+		go s.CuidarBase()
 		direccion := "127.0.0.1"
-		if red {
+		if o.red {
 			direccion = ""
 		}
-		srv := &http.Server{Addr: fmt.Sprintf("%s:%d", direccion, puerto), Handler: s.Manejador(),
-			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
+		cifrado, aviso, err := o.cifrado(carpeta)
+		if err != nil {
+			return err
+		}
+		armar := func(h http.Handler) *http.Server {
+			return &http.Server{Addr: fmt.Sprintf("%s:%d", direccion, puerto), Handler: h, TLSConfig: cifrado, ErrorLog: log.New(sinRuido{}, "", 0),
+				ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
+		}
+		srv, protocolo := armar(s.Manejador()), "http"
 		oido, err := net.Listen("tcp", srv.Addr)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Juez encendido: http://localhost:%d\n", puerto)
-		if red {
+		if cifrado != nil {
+			protocolo = "https"
+			var claras net.Listener
+			oido, claras = web.Separar(oido)
+			go armar(http.HandlerFunc(web.AlCifrado)).Serve(claras)
+		}
+		fmt.Printf("Juez encendido: %s://localhost:%d\n", protocolo, puerto)
+		if o.red {
 			ds, _ := net.InterfaceAddrs()
 			for _, d := range ds {
 				if n, ok := d.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
-					fmt.Printf("Desde otra PC:  http://%s:%d\n", n.IP, puerto)
+					fmt.Printf("Desde otra PC:  %s://%s:%d\n", protocolo, n.IP, puerto)
 				}
 			}
 		}
+		fmt.Print(aviso)
 		fin, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer parar()
 		go func() {
@@ -168,7 +254,12 @@ func servir(carpeta string, puerto int, red bool) error {
 			defer listo()
 			srv.Shutdown(ctx)
 		}()
-		if err := srv.Serve(oido); !errors.Is(err, http.ErrServerClosed) {
+		if cifrado != nil {
+			err = srv.ServeTLS(oido, "", "")
+		} else {
+			err = srv.Serve(oido)
+		}
+		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
 		return nil

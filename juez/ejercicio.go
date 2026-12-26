@@ -118,6 +118,7 @@ type Fuente struct {
 	Titulo, Lenguajes, Funciones, Enunciado, Casos string
 
 	Grupo   string // de qué examen o guía sale
+	Temas   string // qué se practica, separado por comas
 	Errores string // un error típico por renglón: «busca --> pone // explicación»
 }
 
@@ -142,6 +143,8 @@ func SepararFuente(texto string) (Fuente, error) {
 			f.Titulo = valor
 		case "grupo":
 			f.Grupo = valor
+		case "temas":
+			f.Temas = valor
 		case "lenguajes":
 			f.Lenguajes = valor
 		case "funcion":
