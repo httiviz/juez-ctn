@@ -1,0 +1,56 @@
+{{define "cabeza"}}<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Titulo}} | Juez de Informática, CTN</title>
+<link rel="icon" href="/estatico/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/estatico/juez.css">
+{{if eq .Clase "entrada" "portada"}}<link rel="stylesheet" href="/estatico/portada.css">{{end}}
+<script src="/estatico/juez.js" defer></script>
+</head>
+<body class="{{.Clase}}">
+<a class="saltar" href="#contenido">Ir al contenido</a>
+<header class="barra">
+  <a class="marca" href="/"><img src="/estatico/informatica.webp" alt="" width="256" height="256"><b>Especialidad de Informática</b><span>Juez de código</span></a>
+  {{if .Yo}}
+  <nav aria-label="Secciones">
+    {{if .Yo.Profe}}
+    <a href="/">Tareas</a>
+    <a href="/profe/ejercicios">Ejercicios</a>
+    <a href="/profe/cursos">Cursos</a>
+    {{end}}
+  </nav>
+  <form method="post" action="/salir" class="yo"><span>{{.Yo.Nombre}}</span><button class="suelto">Salir</button></form>
+  {{else if eq .Clase "portada"}}
+  <nav aria-label="Secciones"><a href="#muestra">Cómo corrige</a><a href="#quienes">Para quién es</a><a href="#examen">En un examen</a></nav>
+  <a class="pildora" href="/entrar">Entrar</a>
+  {{end}}
+</header>
+<main id="contenido">{{end}}
+
+{{define "pie"}}</main>
+</body>
+</html>{{end}}
+
+{{define "tira"}}<span class="tira" aria-hidden="true">{{range .}}<i class="{{.Clase}}"></i>{{end}}</span>{{end}}
+
+{{define "entrar"}}{{template "cabeza" dict "Titulo" "Entrar" "Clase" "entrada" "Yo" nil}}
+<div class="acceso">
+  <span class="alumno" aria-hidden="true"></span>
+  <h1>Entrá al juez</h1>
+  <p>Con el usuario y la clave que te dio tu profe.</p>
+  {{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="/entrar">
+    <label>Usuario <input name="usuario" value="{{.Usuario}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+    <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
+    <button>Entrar</button>
+  </form>
+</div>
+{{template "pie"}}{{end}}
+
+{{define "error"}}{{template "cabeza" dict "Titulo" "Aviso" "Clase" "" "Yo" .Yo}}
+<h1>No se pudo</h1>
+<p class="bajada">{{.Texto}}</p>
+<p><a href="/">Volver al inicio</a></p>
+{{template "pie"}}{{end}}

@@ -1,0 +1,13 @@
+titulo: Contar palabras
+lenguajes: c, python
+
+Hacé un programa que pida una frase y muestre cuántas palabras tiene.
+Puede haber varios espacios seguidos entre palabra y palabra. La frase tiene hasta 99 caracteres.
+
+casos:
+datos: largo 1..99
+"hola mundo" => 2
+"una" => 1
+"el   perro    corre" => 3
+* "  con espacios adelante y atras  " => 5
+* "a b c d e f g" => 7

@@ -1,0 +1,14 @@
+titulo: Fusionar vectores ordenados
+lenguajes: c
+funcion: void fusion(int a[], int na, int b[], int nb, int resultado[], int *nr)
+
+Escribí el procedimiento fusion. Recibe dos vectores ya ordenados, a y b, con na y nb elementos.
+Deja en resultado todos los valores ordenados, y en nr cuántos son. Cada vector tiene hasta 30 elementos.
+
+casos:
+datos: cantidad 0..30, números -100..100
+[1, 4, 9], 3, [2, 3, 10], 3, [], 0 => resultado: [1, 2, 3, 4, 9, 10], nr: 6
+[1, 2], 2, [5, 6, 7], 3, [], 0 => resultado: [1, 2, 5, 6, 7], nr: 5
+* [], 0, [3, 8], 2, [], 0 => resultado: [3, 8], nr: 2
+* [5, 5], 2, [5], 1, [], 0 => resultado: [5, 5, 5], nr: 3
+* [-3, 0], 2, [-5, 12], 2, [], 0 => resultado: [-5, -3, 0, 12], nr: 4

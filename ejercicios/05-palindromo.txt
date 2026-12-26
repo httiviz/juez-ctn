@@ -1,0 +1,15 @@
+titulo: Palíndromo
+lenguajes: c, python
+funcion: int esPalindromo(char texto[])
+
+Escribí la función esPalindromo, que devuelve 1 si la frase se lee igual al derecho y al revés, y 0 si no.
+No importan los espacios ni las mayúsculas. La frase tiene hasta 99 caracteres y solo lleva letras y espacios.
+
+casos:
+datos: largo 1..99
+"Anita lava la tina" => true
+"hola" => false
+"a" => true
+* "Luz azul" => true
+* "abca" => false
+* "Yo hago yoga hoy" => true

@@ -1,0 +1,13 @@
+titulo: Invertir una cadena
+lenguajes: c
+funcion: void invertir(char texto[])
+
+Escribí la función invertir, que da vuelta el texto recibido: el primer carácter pasa a ser el último. El texto tiene hasta 99 caracteres.
+
+casos:
+datos: largo 0..99
+"hola" => texto: "aloh"
+"abc" => texto: "cba"
+* "" => texto: ""
+* "z" => texto: "z"
+* "uno dos" => texto: "sod onu"

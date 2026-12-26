@@ -1,0 +1,48 @@
+{{define "portada"}}{{template "cabeza" dict "Titulo" "Inicio" "Clase" "portada" "Yo" nil}}
+<section class="hero">
+  <h1>Especialidad de Informática</h1>
+  <p class="lema">Tu programa, corregido en segundos</p>
+  <p class="lema chico">Entregás en C o en Python y el juez te dice qué falló, en qué línea y qué revisar.</p>
+  <p class="acciones"><a class="pildora" href="/entrar">Entrar</a><a class="pildora hueca" href="#muestra">Ver cómo corrige</a></p>
+  <ul class="datos">
+    <li><b>C y Python</b><span>Los lenguajes del colegio</span></li>
+    <li><b>28 alumnos</b><span>Entregando a la vez</span></li>
+    <li><b>Sin internet</b><span>Funciona en la red del aula</span></li>
+  </ul>
+</section>
+
+<section class="muestra" id="muestra">
+  <h2>Un ejercicio, cuatro entregas</h2>
+  <p class="bajada">Hay que contar cuántas notas aprueban, con 60 o más. Elegí una entrega y mirá qué contesta el juez.</p>
+  <div class="escena">
+  <span class="alumno" aria-hidden="true"></span>
+  <div class="ventana">
+    <fieldset><legend class="oculto">Entrega</legend>{{range $i, $m := .Muestras}}
+      <label><input type="radio" name="muestra" value="{{$i}}"{{if eq $i 0}} checked{{end}}> {{$m.Nombre}}</label>{{end}}</fieldset>
+    {{range .Muestras}}<div class="panel"><div>{{template "codigo" .Codigo}}</div><div>{{template "informe" dict "Informe" .Informe}}</div></div>
+    {{end}}
+  </div>
+  </div>
+</section>
+
+<section class="bandas" id="quienes" aria-label="Para quién es">
+  <div class="dorada"><h2>Alumnos</h2><p>Practicá las veces que quieras. Cada caso que falla muestra qué se esperaba, qué mostró tu programa y qué conviene revisar.</p></div>
+  <div class="crema"><h2>Profes</h2><p>Armá un examen con los ejercicios que ya vienen o con los tuyos, seguí al curso en vivo y bajá las notas en una planilla.</p></div>
+  <div class="oscura"><h2>Competencias</h2><p>Una tabla de posiciones para el proyector, entre alumnos o entre secciones, que se actualiza con cada entrega.</p></div>
+</section>
+
+<section class="examen" id="examen">
+  <h2>Pensado para un día de examen</h2>
+  <dl>
+    <div><dt>Lo que escribís se guarda solo</dt><dd>Si se corta la red, queda en tu computadora y se sube cuando vuelve.</dd></div>
+    <div><dt>Cada entrega corre encerrada</dt><dd>Sin internet, sin acceso a los archivos de la máquina y con el tiempo contado.</dd></div>
+    <div><dt>Los casos ocultos siguen ocultos</dt><dd>Su resultado aparece recién cuando se publican las notas.</dd></div>
+    <div><dt>La nota la pone tu profe</dt><dd>El juez sugiere los puntos. El profe lee el código y decide.</dd></div>
+  </dl>
+</section>
+
+<section class="cierre"><h2>¿Ya tenés tu usuario?</h2><a class="pildora" href="/entrar">Entrar</a></section>
+</main>
+<footer class="pie"><img class="escudo" src="/estatico/informatica.webp" alt="" width="256" height="256"><p>Especialidad de Informática</p><img src="/estatico/logo-ctn.png" alt="Colegio Técnico Nacional" width="567" height="68"></footer>
+</body>
+</html>{{end}}

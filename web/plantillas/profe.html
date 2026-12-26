@@ -1,0 +1,168 @@
+{{define "profe"}}{{template "cabeza" dict "Titulo" "Tareas" "Clase" "" "Yo" .Yo}}
+<div class="titular"><h1>Tareas</h1><a class="boton" href="/profe/nueva">Nueva tarea</a></div>
+{{if .Tareas}}<ul class="tareas">{{range .Tareas}}
+  <li><a href="/profe/tarea/{{.ID}}"><b>{{.Titulo}}</b><span>{{.Clase}} para {{.Cursos}}</span><span>{{if .Antes}}Empieza {{fecha .Abre}}{{else if .Abierta}}<strong>Abierta</strong>{{if .Cierra}}, termina {{fecha .Cierra}}{{end}}{{else}}Terminó {{fecha .Cierra}}{{if and .Examen (not .Publicada)}}, sin publicar{{end}}{{end}}</span></a></li>{{end}}</ul>
+{{else}}<p class="bajada">Para empezar: cargá un <a href="/profe/cursos">curso con sus alumnos</a>, mirá los <a href="/profe/ejercicios">ejercicios</a> que ya vienen y creá una tarea.</p>{{end}}
+{{template "pie"}}{{end}}
+
+{{define "cursos"}}{{template "cabeza" dict "Titulo" "Cursos" "Clase" "" "Yo" .Yo}}
+<h1>Cursos</h1>
+<ul class="tareas">{{range .Cursos}}<li><a href="/profe/curso/{{.ID}}"><b>{{.Nombre}}</b><span>{{.Alumnos}} {{if eq .Alumnos 1}}alumno{{else}}alumnos{{end}}</span></a></li>{{end}}</ul>
+<form method="post" action="/profe/cursos" class="renglon"><label>Curso nuevo <input name="nombre" placeholder="2° A Informática" required maxlength="60"></label><button>Crear curso</button></form>
+{{template "pie"}}{{end}}
+
+{{define "curso"}}{{template "cabeza" dict "Titulo" .Curso.Nombre "Clase" "" "Yo" .Yo}}
+<h1>{{.Curso.Nombre}}</h1>
+{{with .Nuevas}}<section class="credenciales"><h2>Usuarios y claves</h2>
+<p class="bajada">Imprimí esta hoja ahora: las claves no se vuelven a mostrar. Si alguien la pierde, le das una nueva desde la lista.</p>
+<p><button type="button" class="imprimir">Imprimir para recortar</button></p>
+<ul>{{range .}}<li><b>{{.Nombre}}</b><span>Usuario <code>{{.Usuario}}</code></span><span>Clave <code>{{.Clave}}</code></span></li>{{end}}</ul></section>{{end}}
+<section class="no-imprimir"><h2>Alumnos</h2>
+{{if .Alumnos}}<table><thead><tr><th>Nombre</th><th>Usuario</th><th></th></tr></thead><tbody>{{$c := .Curso.ID}}{{range .Alumnos}}<tr><td>{{.Nombre}}</td><td><code>{{.Usuario}}</code></td>
+<td class="der"><form method="post" action="/profe/curso/{{$c}}/clave"><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Clave nueva</button></form>
+<form method="post" action="/profe/curso/{{$c}}/quitar" data-confirmar="¿Quitar a {{.Nombre}}? No va a poder entrar. Sus entregas quedan guardadas."><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Quitar</button></form></td></tr>{{end}}</tbody></table>
+<form method="post" action="/profe/curso/{{$c}}/clave" data-confirmar="¿Dar claves nuevas a todo el curso? Las anteriores dejan de servir."><input type="hidden" name="todos" value="1"><button class="suave">Claves nuevas para todo el curso</button></form>
+{{else}}<p>Este curso todavía no tiene alumnos.</p>{{end}}</section>
+<section class="no-imprimir"><h2>Sumar alumnos</h2>
+<form method="post" action="/profe/curso/{{.Curso.ID}}/alumnos" class="pila"><label>Un alumno por renglón, como «Benítez, Ana María»
+<textarea name="lista" rows="8" required></textarea></label><button>Crear usuarios</button></form></section>
+{{template "pie"}}{{end}}
+
+{{define "ejercicios"}}{{template "cabeza" dict "Titulo" "Ejercicios" "Clase" "" "Yo" .Yo}}
+<div class="titular"><h1>Ejercicios</h1><a class="boton" href="/profe/ejercicio/nuevo">Nuevo ejercicio</a></div>
+{{range .Grupos}}<section><h2>{{or .Nombre "Ejercicios sueltos"}}</h2>
+<ul class="tareas">{{range .Ejercicios}}<li><a href="/profe/ejercicio/{{.ID}}"><b>{{.Titulo}}</b><span>{{if eq .Lenguajes "respuesta"}}Respuesta escrita{{else}}{{.Lenguajes}}{{end}}</span><span>{{if .Comprobado}}Comprobado{{else}}<strong>Sin comprobar</strong>{{end}}</span></a></li>{{end}}</ul></section>{{end}}
+{{template "pie"}}{{end}}
+
+{{define "ejercicio"}}{{template "cabeza" dict "Titulo" (or .E.Titulo "Ejercicio nuevo") "Clase" "ancha" "Yo" .Yo}}
+<h1>{{or .E.Titulo "Ejercicio nuevo"}}</h1>
+{{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
+{{if .Guardado}}<p class="{{if .E.Comprobado}}exito{{else}}alerta{{end}}" role="status">Guardado. {{if .E.Comprobado}}Tu solución pasa todos los casos.{{else if .Informe}}Tu solución no pasa todos los casos: revisá cuál de los dos está mal antes de usarlo.{{else}}Falta tu solución: sin ella no se sabe si los casos están bien escritos, y el juez no puede inventar datos nuevos.{{end}}</p>{{end}}
+{{if .SinLimites}}<p class="nota">El juez va a inventar datos parecidos a tus casos. Si tu enunciado pone límites, agregá entre los casos un renglón como <code>datos: largo 1..50, números 0..100</code>.</p>{{end}}
+<form method="post" action="/profe/ejercicio/{{or .E.ID "nuevo"}}" class="dos">
+  <div class="pila">
+    <label>Título <input name="titulo" value="{{.E.Titulo}}" required maxlength="120"></label>
+    <label>Grupo, para encontrarlo después <input name="grupo" value="{{.E.Grupo}}" maxlength="120" placeholder="Examen de junio"></label>
+    <label>Enunciado <textarea name="enunciado" rows="9">{{.E.Enunciado}}</textarea></label>
+    <fieldset><legend>Se puede entregar en</legend>
+      <label><input type="checkbox" name="lenguajes" value="c"{{if tiene .E.Lenguajes "c"}} checked{{end}}> C</label>
+      <label><input type="checkbox" name="lenguajes" value="python"{{if tiene .E.Lenguajes "python"}} checked{{end}}> Python</label>
+      <label><input type="checkbox" name="lenguajes" value="respuesta"{{if tiene .E.Lenguajes "respuesta"}} checked{{end}}> Respuesta escrita, sin programa</label></fieldset>
+    <label>Funciones que llama el juez, una por renglón <textarea class="codigo" name="funciones" rows="3" placeholder="int contarVocales(char texto[])">{{.E.Funciones}}</textarea></label>
+    <p class="nota">Si lo dejás vacío, el juez corre el programa entero y mira lo que imprime.</p>
+  </div>
+  <div class="pila">
+    <label>Casos, uno por renglón <textarea class="codigo" name="casos" rows="9" required placeholder='"Hola mundo" => 4&#10;* "" => 0'>{{.E.Casos}}</textarea></label>
+    <details><summary>Cómo se escriben los casos</summary>
+      <dl class="guia">
+        <dt><code>"Hola" =&gt; 2</code></dt><dd>Con el texto Hola, la función devuelve 2.</dd>
+        <dt><code>* "" =&gt; 0</code></dt><dd>El asterisco lo hace oculto para el alumno.</dd>
+        <dt><code>[1, 2], 2 =&gt; 3</code></dt><dd>Los vectores van entre corchetes. Las matrices, como [[1,2],[3,4]].</dd>
+        <dt><code>"hola" =&gt; texto: "HOLA"</code></dt><dd>El parámetro texto tiene que quedar así.</dd>
+        <dt><code>"Ana" =&gt; true</code></dt><dd>En C, cualquier número distinto de cero.</dd>
+        <dt><code>suma(2, 3) =&gt; 5</code></dt><dd>Con varias funciones, se nombra cuál.</dd>
+      </dl>
+      <p>Sin funciones, el juez escribe los datos de la izquierda, uno por renglón, y busca cada resultado por su nombre:</p>
+      <dl class="guia">
+        <dt><code>5, 9, 1 =&gt; mayor|máximo: 9, promedio: 4.5</code></dt><dd>Con | se aceptan varios nombres. No importan los acentos, las mayúsculas ni cuántos decimales muestre.</dd>
+        <dt><code>3, 1, 2 =&gt; ordenado: [1, 2, 3]</code></dt><dd>Los números en ese orden, sin que falte ni sobre ninguno.</dd>
+        <dt><code>"abc" =&gt; válida: no</code></dt><dd>Reconoce «no es válida», «inválida» y «válida: no».</dd>
+        <dt><code>"pc1", "pc1" =&gt; tras 2: "duplicado|repetido"</code></dt><dd>Después del segundo dato tiene que decir alguna de esas palabras.</dd>
+        <dt><code>5, 3 =&gt; 8</code></dt><dd>Sin nombre: lo último que se muestra es 8.</dd>
+        <dt><code>"a" =&gt; "distintas", no "iguales"</code></dt><dd>Palabras que tienen que estar y que no. Con igual "HOLA" respeta mayúsculas.</dd>
+        <dt><code>usa: strcmp</code></dt><dd>El código tiene que usar esa función. También sirven usa: no gets, usa: procedimiento y usa: 3 funciones.</dd>
+        <dt><code>datos: largo 0..99, números 1..100</code></dt><dd>Los límites de tu enunciado. Con tu solución, el juez inventa datos nuevos dentro de esos límites y compara. También vale cantidad 1..50.</dd>
+        <dt><code>modo: estricto</code></dt><dd>No acepta conio.h, windows.h ni fflush(stdin), que solo andan en Windows.</dd>
+        <dt><code>controla: fugas</code></dt><dd>Hay que liberar con free toda la memoria pedida.</dd>
+        <dt><code>5 =&gt; 8 // el caso del límite</code></dt><dd>Lo que va después de // se le muestra al que falla ese caso, aunque sea oculto.</dd>
+      </dl></details>
+    <label>Tu solución <textarea class="codigo" name="solucion" rows="12">
+{{.E.Solucion}}</textarea></label>
+    <fieldset><legend>Tu solución está en</legend>
+      <label><input type="radio" name="solucion_lenguaje" value="c"{{if ne .E.SolucionLenguaje "python"}} checked{{end}}> C</label>
+      <label><input type="radio" name="solucion_lenguaje" value="python"{{if eq .E.SolucionLenguaje "python"}} checked{{end}}> Python</label></fieldset>
+    <button>Guardar y comprobar</button>
+  </div>
+</form>
+{{with .Informe}}{{template "informe" dict "Informe" .}}{{end}}
+{{template "pie"}}{{end}}
+
+{{define "nueva"}}{{template "cabeza" dict "Titulo" "Nueva tarea" "Clase" "" "Yo" .Yo}}
+<h1>Nueva tarea</h1>
+{{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/profe/nueva" class="pila">
+  <label>Título <input name="titulo" value="{{.F.Get "titulo"}}" placeholder="Examen de cadenas" required maxlength="120"></label>
+  {{$tipo := or (.F.Get "tipo") "practica"}}
+  <fieldset class="tipos"><legend>Qué es</legend>
+    <label><input type="radio" name="tipo" value="practica"{{if eq $tipo "practica"}} checked{{end}}> <b>Práctica</b> Sin límite de tiempo. El alumno ve al instante qué casos ocultos pasa.</label>
+    <label><input type="radio" name="tipo" value="examen"{{if eq $tipo "examen"}} checked{{end}}> <b>Examen</b> Con reloj. Los casos ocultos se ven recién cuando publicás las notas.</label>
+    <label><input type="radio" name="tipo" value="competencia"{{if eq $tipo "competencia"}} checked{{end}}> <b>Competencia</b> Con reloj y tabla de posiciones, también entre secciones.</label></fieldset>
+  <fieldset><legend>Cursos</legend>{{range .Cursos}}<label><input type="checkbox" name="cursos" value="{{.ID}}"> {{.Nombre}}</label>{{else}}<p>Primero <a href="/profe/cursos">creá un curso</a>.</p>{{end}}</fieldset>
+  <fieldset class="elegir"><legend>Ejercicios y cuántos puntos vale cada uno</legend>{{range .Grupos}}<details{{if .Nombre}} open{{end}}><summary>{{or .Nombre "Ejercicios sueltos"}}</summary>{{range .Ejercicios}}<div><label><input type="checkbox" name="ejercicios" value="{{.ID}}"> {{.Titulo}}{{if not .Comprobado}} <span class="nota">sin comprobar</span>{{end}}</label><input name="puntos{{.ID}}" value="10" inputmode="decimal" aria-label="Puntos de {{.Titulo}}"></div>{{end}}</details>{{end}}</fieldset>
+  <fieldset><legend>Cuándo empieza</legend>
+    <label><input type="radio" name="cuando" value="ahora" checked> Ahora</label>
+    <label><input type="radio" name="cuando" value="despues"> El <input type="datetime-local" name="abre" value="{{campo .Abre}}" aria-label="Día y hora de inicio"></label></fieldset>
+  <label class="corto">Duración en minutos, para examen o competencia <input name="minutos" type="number" min="1" max="600" value="{{or (.F.Get "minutos") "80"}}"></label>
+  <button>Crear tarea</button>
+</form>
+{{template "pie"}}{{end}}
+
+{{define "tablero"}}{{template "cabeza" dict "Titulo" .Tarea.Titulo "Clase" "ancha" "Yo" .Yo}}{{$t := .Tarea}}
+<div class="titular"><div><h1>{{.Tarea.Titulo}}</h1><p class="bajada">{{.Tarea.Clase}} para {{.Tarea.Cursos}}</p></div>
+  {{if .Tarea.Antes}}<p class="reloj" data-abre="{{.Tarea.Abre}}" data-ahora="{{ahora}}"></p>{{else if .Tarea.Cierra}}{{if .Tarea.Abierta}}<p class="reloj" data-cierra="{{.Tarea.Cierra}}" data-ahora="{{ahora}}"></p>{{else}}<p class="reloj">Terminó</p>{{end}}{{end}}</div>
+<div class="mandos">
+  {{if .Tarea.Antes}}<form method="post" action="/profe/tarea/{{$t.ID}}/reloj"><button name="accion" value="empezar">Empezar ahora</button></form>{{end}}
+  {{if and .Tarea.Cierra (not .Tarea.Antes)}}<form method="post" action="/profe/tarea/{{$t.ID}}/reloj"><input type="number" name="minutos" value="10" min="1" max="180" aria-label="Minutos para sumar"><button class="suave" name="accion" value="mas">Sumar minutos</button></form>{{end}}
+  {{if and .Tarea.Cierra .Tarea.Abierta}}<form method="post" action="/profe/tarea/{{$t.ID}}/reloj" data-confirmar="¿Terminar ahora para todos? Se entrega sola la última versión guardada de cada alumno."><button class="suave" name="accion" value="cerrar">Terminar ahora</button></form>{{end}}
+  {{if and .Tarea.Examen .Tarea.Cerrada}}<form method="post" action="/profe/tarea/{{$t.ID}}/publicar">{{if .Tarea.Publicada}}<button class="suave" name="ocultar" value="1">Ocultar las notas</button>{{else}}<button>Publicar las notas</button>{{end}}</form>{{end}}
+  {{if .Tarea.Competencia}}<a class="boton suave" href="/tarea/{{$t.ID}}/tabla">Tabla para el proyector</a>{{end}}
+  <a class="boton suave" href="/profe/tarea/{{$t.ID}}/parecidos">Buscar parecidos</a>
+  <a class="boton suave" href="/profe/tarea/{{$t.ID}}/notas.csv">Descargar notas</a>
+</div>
+<div data-refrescar="3000">{{template "tablero-parte" .}}</div>
+<details class="mas"><summary>Más opciones</summary>
+  <form method="post" action="/profe/tarea/{{$t.ID}}/recorregir" class="renglon"><p>Si arreglaste un caso mal escrito, volvé a corregir todas las entregas.</p><button class="suave">Volver a corregir</button></form>
+  <form method="post" action="/profe/tarea/{{$t.ID}}/borrar" class="renglon"><label>Para borrar la tarea con todas sus entregas, escribí su título <input name="confirmar" autocomplete="off"></label><button class="suave">Borrar para siempre</button></form>
+</details>
+{{template "pie"}}{{end}}
+
+{{define "tablero-parte"}}{{$t := .Tarea}}
+<p class="estado">{{if $t.Examen}}<b>{{.Conectados}}</b> de {{len .Filas}} conectados. {{end}}{{if .EnCola}}<b>{{.EnCola}}</b> {{if eq .EnCola 1}}entrega{{else}}entregas{{end}} en la cola.{{else}}No hay entregas esperando.{{end}}</p>
+<div class="rollo"><table class="tablero"><thead><tr><th>Alumno</th>{{range .Resumen}}<th>{{.Ejercicio.Titulo}}<small>{{.Completos}} completos de {{.Entregas}} entregados</small></th>{{end}}<th class="n">Puntos<small>de {{num .Total}}</small></th>{{if $t.Examen}}<th>Durante el examen</th>{{end}}</tr></thead>
+<tbody>{{range .Filas}}<tr><th scope="row"><a href="/profe/tarea/{{$t.ID}}/alumno/{{.Alumno.ID}}">{{.Alumno.Nombre}}</a></th>
+{{range .Celdas}}<td><span class="con-tira">{{template "tira" .Tira}}<small>{{.Dice}}</small></span></td>{{end}}
+<td class="n">{{if and .Nota .Nota.Puntos}}<b>{{num .Nota.Puntos}}</b><small>puesta a mano</small>{{else}}{{num .Suma}}{{end}}</td>
+{{if $t.Examen}}<td class="{{.Conexion}}">{{if $t.Abierta}}{{.Hace}}{{end}}{{if .Salidas}}<small>Salió de la pestaña {{.Salidas}} {{if eq .Salidas 1}}vez{{else}}veces{{end}}</small>{{end}}{{if .Equipos}}<small class="ojo">Cambió de computadora</small>{{end}}</td>{{end}}</tr>{{end}}</tbody>
+<tfoot><tr><th scope="row">Lo que más falla</th>{{range .Resumen}}<td>{{if .Fallan}}<code>{{.Dificil}}</code><small>{{.Fallan}} {{if eq .Fallan 1}}alumno{{else}}alumnos{{end}}</small>{{end}}</td>{{end}}<td></td>{{if $t.Examen}}<td></td>{{end}}</tr></tfoot></table></div>
+{{end}}
+
+{{define "codigo"}}<ol class="codigo-visto">{{range .}}<li{{if .Igual}} class="marcado"{{end}}><code>{{.Texto}}</code></li>{{end}}</ol>{{end}}
+
+{{define "revisar"}}{{template "cabeza" dict "Titulo" .Alumno.Nombre "Clase" "ancha" "Yo" .Yo}}
+<p class="migas"><a href="/profe/tarea/{{.Tarea.ID}}">{{.Tarea.Titulo}}</a></p>
+<div class="titular"><div><h1>{{.Alumno.Nombre}}</h1><p class="bajada">{{.Alumno.Curso}}. El juez sugiere {{num .Suma}} de {{num .Total}} puntos.</p></div></div>
+<form method="post" class="renglon"><label class="corto">Puntos finales <input name="puntos" inputmode="decimal" placeholder="{{num .Suma}}" value="{{with .Nota}}{{if .Puntos}}{{num .Puntos}}{{end}}{{end}}"></label>
+<label>Comentario para el alumno <input name="comentario" maxlength="1000" value="{{with .Nota}}{{.Comentario}}{{end}}"></label><button>Guardar nota</button></form>
+{{range .Partes}}<section class="parte"><h2>{{.Ejercicio.Titulo}}</h2>
+{{with .Vista}}<div class="dos"><div>{{template "codigo" .Renglon}}<p class="nota">Es su mejor entrega, de {{.Cantidad}} en total.</p></div><div>{{template "informe" dict "Informe" .Informe}}</div></div>{{else}}<p>No entregó.</p>{{end}}</section>{{end}}
+{{with .Eventos}}<section><h2>Durante el examen</h2><ul class="avisos">{{range .}}<li><b>{{horaSeg .Hora}}</b> {{if eq .Tipo "salio"}}Salió de la pestaña {{.Dato}} segundos{{else}}Cambió de computadora: de {{.Dato}}{{end}}</li>{{end}}</ul></section>{{end}}
+{{template "pie"}}{{end}}
+
+{{define "parecidos"}}{{template "cabeza" dict "Titulo" "Entregas parecidas" "Clase" "" "Yo" .Yo}}
+<p class="migas"><a href="/profe/tarea/{{.Tarea.ID}}">{{.Tarea.Titulo}}</a></p>
+<h1>Entregas parecidas</h1>
+<p class="bajada">Compara cómo está armado el código, sin importar nombres, comentarios ni espacios. Un número alto no prueba que haya copia: abrí cada par y decidí vos.</p>
+{{range .Grupos}}<section><h2>{{.Ejercicio.Titulo}}</h2>
+{{if .Grupos}}{{if .Normal}}<p>Entre dos alumnos cualesquiera, lo normal acá es {{.Normal}} % de parecido.</p>{{end}}
+{{range .Grupos}}<div class="grupo"><h3>{{range $i, $a := .Alumnos}}{{if $i}}; {{end}}{{$a}}{{end}}</h3>{{if .Cursos}}<p class="nota">Son de cursos distintos.</p>{{end}}
+<ul>{{range .Pares}}<li><a href="/profe/comparar/{{.A.Entrega.ID}}/{{.B.Entrega.ID}}">{{.A.Alumno}} y {{.B.Alumno}}</a><span><b>{{.Forma}} %</b> de estructura, <b>{{.Textual}} %</b> con los mismos nombres</span></li>{{end}}</ul></div>{{end}}
+{{else if lt .Fueron 2}}<p>Hacen falta al menos dos entregas.</p>{{else}}<p>Ningún par se sale de lo normal{{if .Normal}}, que acá es {{.Normal}} %{{end}}.</p>{{end}}
+{{if .Cortos}}<p class="nota">{{.Cortos}} {{if eq .Cortos 1}}entrega es demasiado corta{{else}}entregas son demasiado cortas{{end}} para comparar: dos soluciones honestas podrían ser iguales.</p>{{end}}</section>{{end}}
+{{template "pie"}}{{end}}
+
+{{define "comparar"}}{{template "cabeza" dict "Titulo" "Comparar" "Clase" "ancha" "Yo" .Yo}}
+<p class="migas"><a href="/profe/tarea/{{.Tarea.ID}}/parecidos">Entregas parecidas</a></p>
+<h1>{{.Ejercicio.Titulo}}</h1><p class="bajada">Lo marcado tiene la misma estructura en los dos.</p>
+<div class="dos"><section><h2>{{.AlumnoA.Nombre}}</h2><p class="nota">Entregó a las {{horaSeg .A.Hora}}</p>{{template "codigo" .LadoA}}</section>
+<section><h2>{{.AlumnoB.Nombre}}</h2><p class="nota">Entregó a las {{horaSeg .B.Hora}}</p>{{template "codigo" .LadoB}}</section></div>
+{{template "pie"}}{{end}}

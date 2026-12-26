@@ -1,0 +1,117 @@
+/* Portada y acceso: la misma identidad que la página del CTN. */
+.portada, .entrada { --veil: linear-gradient(180deg, rgb(46 18 7 / .72), rgb(46 18 7 / .55) 45%, rgb(46 18 7 / .9)); }
+.portada main { max-width: none; padding: 0; overflow-x: clip; }
+.portada h1, .portada h2, .entrada h1 { font-weight: 500; letter-spacing: .01em; }
+.portada .barra { position: sticky; top: 0; z-index: 5; }
+.portada .barra nav { justify-content: flex-end; }
+.portada section[id] { scroll-margin-top: 4.25rem; }
+html:has(.portada) { scroll-behavior: smooth; }
+
+.pildora { display: inline-block; font: 700 1.125rem/1.2 Dosis, Atkinson, sans-serif; background: var(--dorado); color: var(--marron); border: 2px solid var(--dorado); border-radius: 9rem; padding: .6rem 1.6rem; text-decoration: none; }
+.barra .pildora:hover, .pildora:hover { background: var(--blanco); border-color: var(--blanco); text-decoration: none; }
+.pildora.hueca { background: none; color: var(--dorado); }
+.pildora.hueca:hover { background: var(--dorado); border-color: var(--dorado); color: var(--marron); }
+
+.hero { background: var(--veil), #2e1207 url(tajy.webp) center 40% / cover no-repeat; color: var(--blanco); text-align: center; padding: clamp(3.5rem, 11vh, 7rem) 1.25rem clamp(9rem, 22vh, 12rem); }
+.hero h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); line-height: 1.05; margin: 0 auto .75rem; text-wrap: balance; }
+.hero .lema { font: 700 clamp(1.4rem, 3vw, 2rem)/1.2 Dosis, Atkinson, sans-serif; color: var(--dorado); margin: 0 auto .75rem; max-width: none; text-wrap: balance; }
+.hero .lema.chico { font: 400 clamp(1.0625rem, 1.6vw, 1.1875rem)/1.5 Atkinson, sans-serif; color: var(--blanco); max-width: 42ch; margin-bottom: 1.75rem; }
+.hero .acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin: 0 auto 2.5rem; max-width: none; }
+.hero :focus-visible, .cierre :focus-visible { outline-color: var(--blanco); }
+.datos { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.25rem 3.5rem; list-style: none; margin: 0; padding: 0; }
+.datos b { display: block; color: var(--dorado); font: 700 1.75rem/1.1 Dosis, Atkinson, sans-serif; }
+
+/* El juez corrigiendo de verdad: sube sobre la foto. */
+.muestra { max-width: 80rem; margin: clamp(-9rem, -15vh, -6rem) auto 0; padding: 0 1.25rem 5rem; position: relative; }
+.muestra > h2 { background: var(--blanco); margin: 0; padding: 2.25rem 1.25rem .4rem; text-align: center; font-size: clamp(1.75rem, 3.5vw, 2.5rem); border-radius: 1rem 1rem 0 0; }
+.muestra > .bajada { background: var(--blanco); margin: 0; padding: 0 1.25rem 1.75rem; max-width: none; text-align: center; text-wrap: balance; }
+.ventana { border: 2px solid var(--marron); border-radius: .75rem; overflow: hidden; background: var(--blanco); }
+.ventana fieldset { display: flex; flex-wrap: wrap; gap: 0; background: var(--marron); }
+.ventana label { color: var(--blanco); padding: .85rem 1.4rem; font: 700 1.125rem Dosis, Atkinson, sans-serif; cursor: pointer; }
+.ventana label:hover { text-decoration: underline; text-underline-offset: .25em; }
+.ventana label:has(:checked) { background: var(--dorado); color: var(--marron); text-decoration: none; }
+.ventana label:has(:focus-visible) { outline: 3px solid var(--blanco); outline-offset: -5px; }
+.ventana input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.panel { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.panel > div { padding: 1.5rem; min-width: 0; }
+.panel > div:first-child { background: var(--crema); }
+.panel .codigo-visto { border: 0; margin: 0; background: none; line-height: 1.75; }
+.ventana:has(label:nth-of-type(1) :checked) .panel:nth-of-type(1),
+.ventana:has(label:nth-of-type(2) :checked) .panel:nth-of-type(2),
+.ventana:has(label:nth-of-type(3) :checked) .panel:nth-of-type(3),
+.ventana:has(label:nth-of-type(4) :checked) .panel:nth-of-type(4) { display: grid; }
+@supports not selector(:has(*)) { .panel { display: grid; } }
+
+/* El alumno está parado sobre la ventana y reacciona a la entrega elegida. */
+.escena { position: relative; }
+.escena .alumno { position: absolute; bottom: calc(100% - 4px); right: 1.5rem; scale: -1 1; }
+.escena:has(label:nth-of-type(1) :checked) .alumno { background-position: 100% 50%; }
+.escena:has(label:nth-of-type(2) :checked) .alumno { background-position: 40% 50%; scale: 1 1; translate: 4.6rem; transform-origin: 50% 100%; }
+.escena:has(label:nth-of-type(3) :checked) .alumno { background-position: 80% 50%; }
+.escena:has(label:nth-of-type(4) :checked) .alumno { background-position: 20% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .escena:has(label:nth-of-type(1) :checked) .alumno { animation: cae .55s cubic-bezier(.5, 0, .9, .6), aterriza .95s step-end; }
+  .escena:has(label:nth-of-type(2) :checked) .alumno { animation: corre .4s step-end 2, avanza .8s linear, tambalea .7s .8s ease-in-out infinite alternate; }
+  .escena:has(label:nth-of-type(3) :checked) .alumno { animation: rebota .45s ease-out; }
+  .escena:has(label:nth-of-type(4) :checked) .alumno { animation: festeja .5s step-end infinite; }
+}
+@keyframes cae { from { translate: 0 -26rem; } }
+@keyframes aterriza { 0% { background-position: 40% 50%; } 57% { background-position: 60% 50%; } }
+@keyframes corre { 0% { background-position: 0 0; } 16.6% { background-position: 20% 0; } 33.3% { background-position: 40% 0; } 50% { background-position: 60% 0; } 66.6% { background-position: 80% 0; } 83.3% { background-position: 100% 0; } }
+@keyframes avanza { from { translate: -9rem; } }
+@keyframes tambalea { from { rotate: -5deg; } to { rotate: 7deg; } }
+@keyframes rebota { 30% { translate: 1.6rem -.8rem; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel .tira i { animation: llega .3s both; }
+  .panel .tira i:nth-child(2) { animation-delay: .15s; }
+  .panel .tira i:nth-child(3) { animation-delay: .3s; }
+  @keyframes llega { from { transform: scaleY(0); } }
+}
+
+.bandas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); }
+.bandas > div { padding: 3.25rem clamp(1.25rem, 4vw, 3.5rem); }
+.bandas h2 { margin: 0 0 .6rem; font-size: 2rem; }
+.bandas p { margin: 0; font-size: 1.125rem; }
+.dorada { background: var(--dorado); }
+.crema { background: var(--crema); }
+.oscura { background: var(--marron); color: var(--blanco); }
+.oscura h2 { color: var(--dorado); }
+
+.examen { max-width: 70rem; margin: 0 auto; padding: 5rem 1.25rem; }
+.examen h2 { font-size: clamp(1.75rem, 3.5vw, 2.5rem); margin: 0 0 1.75rem; }
+.examen dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 1.75rem 3.5rem; }
+.examen dt { font: 700 1.375rem/1.25 Dosis, Atkinson, sans-serif; }
+.examen dd { margin: .25rem 0 0; color: var(--cuero); max-width: 48ch; }
+
+.cierre { background: #2e1207; color: var(--blanco); padding: 3.25rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.25rem 2.25rem; }
+.cierre h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2.1rem); }
+.pie { background: #2e1207; color: #e9dcd2; border-top: 1px solid #ffffff26; padding: 1.75rem 1.25rem 2.25rem; display: grid; justify-items: center; gap: .6rem; }
+.pie img { height: 1.75rem; width: auto; }
+.pie .escudo { height: 7rem; }
+.pie p { margin: 0; font: 700 1.375rem Dosis, Atkinson, sans-serif; color: var(--dorado); }
+
+/* Acceso */
+.entrada { min-height: 100vh; display: flex; flex-direction: column; background: var(--veil), #2e1207 url(tajy.webp) center / cover no-repeat fixed; }
+.entrada main { flex: 1; width: 100%; display: grid; place-items: center; padding-block: 2rem; }
+.entrada .acceso { margin: 0; background: var(--blanco); padding: 2.25rem 2rem; border-radius: 1rem; width: 100%; max-width: 27rem; }
+.entrada h1 { font-size: 2.5rem; margin-bottom: .4rem; }
+.entrada .acceso button { justify-self: stretch; font-size: 1.25rem; padding: .7rem; }
+
+.entrada .acceso { position: relative; }
+.entrada .alumno { position: absolute; top: 3.35rem; right: .75rem; width: 9rem; scale: -1 1; }
+.entrada .acceso > p:not(.alerta) { max-width: 13rem; }
+
+@media (max-width: 80rem) { .escena { margin-top: 6.5rem; } .escena .alumno { width: 8.5rem; } }
+@media (max-width: 60rem) { .panel { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 48rem) {
+  .portada .barra nav { display: none; }
+  .portada .barra { flex-wrap: nowrap; gap: .75rem; }
+  .portada .barra .pildora { margin-left: auto; padding: .5rem 1.25rem; }
+  .hero, .entrada { background-image: var(--veil), url(tajy-chico.webp); }
+  .ventana label { flex: 1 1 45%; text-align: center; padding: .7rem .5rem; }
+  .panel > div { padding: 1rem; }
+  .entrada .alumno { top: 5.4rem; right: -.6rem; width: 7rem; }
+  .panel .codigo-visto { padding-left: 2.2rem; font-size: .85rem; }
+}

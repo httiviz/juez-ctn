@@ -1,0 +1,13 @@
+titulo: Pasar a mayúsculas
+lenguajes: c
+funcion: void aMayusculas(char texto[])
+
+Escribí la función aMayusculas, que cambia todas las letras del texto recibido por mayúsculas.
+Lo que no es letra queda igual. El texto tiene hasta 99 caracteres, sin acentos.
+
+casos:
+datos: largo 0..99
+"hola" => texto: "HOLA"
+"Ya son las 7" => texto: "YA SON LAS 7"
+* "" => texto: ""
+* "CTN 2026!" => texto: "CTN 2026!"

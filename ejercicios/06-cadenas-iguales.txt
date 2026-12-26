@@ -1,0 +1,12 @@
+titulo: Comparar dos cadenas
+lenguajes: c, python
+
+Hacé un programa que pida dos cadenas y diga si son iguales o diferentes.
+Tiene que aparecer la palabra «iguales» o la palabra «diferentes». Cada cadena es una sola palabra de hasta 30 letras.
+
+casos:
+datos: largo 1..30
+"casa", "casa" => "iguales", no "diferentes"
+"casa", "caza" => "diferentes", no "iguales"
+* "casa", "casas" => "diferentes", no "iguales"
+* "Casa", "casa" => "diferentes", no "iguales"

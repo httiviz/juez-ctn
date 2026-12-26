@@ -1,0 +1,9 @@
+# Todo lo que puede tocar una entrega vive en esta imagen: gcc, Python y nada del colegio.
+FROM docker.io/library/debian:13-slim
+# La versión "slim" descarta las traducciones; las queremos para que gcc hable en español.
+RUN sed -i '\#/usr/share/locale/\*#d' /etc/dpkg/dpkg.cfg.d/docker \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends gcc gcc-14-locales libc6-dev locales python3 \
+ && echo 'es_ES.UTF-8 UTF-8' > /etc/locale.gen && locale-gen \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+ENV LANG=C.UTF-8

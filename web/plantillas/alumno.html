@@ -1,0 +1,105 @@
+{{define "inicio"}}{{template "cabeza" dict "Titulo" "Inicio" "Clase" "" "Yo" .Yo}}
+<h1>{{.Yo.Curso}}</h1>
+{{if not (or .Ahora .Despues .Antes)}}<p class="bajada">Todavía no hay nada para resolver. Cuando tu profe cargue una tarea, aparece acá.</p>{{end}}
+{{with .Ahora}}<section><h2>Para resolver ahora</h2><ul class="tareas">{{range .}}
+  <li><a href="/tarea/{{.ID}}"><b>{{.Titulo}}</b><span>{{.Clase}}</span><span>{{if .Cierra}}Termina {{fecha .Cierra}}{{else}}Sin límite de tiempo{{end}}</span></a></li>{{end}}</ul></section>{{end}}
+{{with .Despues}}<section><h2>Más adelante</h2><ul class="tareas">{{range .}}
+  <li><a href="/tarea/{{.ID}}"><b>{{.Titulo}}</b><span>{{.Clase}}</span><span>Empieza {{fecha .Abre}}</span></a></li>{{end}}</ul></section>{{end}}
+{{with .Antes}}<section><h2>Terminadas</h2><ul class="tareas">{{range .}}
+  <li><a href="/tarea/{{.ID}}"><b>{{.Titulo}}</b><span>{{.Clase}}</span><span>{{if and .Examen (not .Publicada)}}Falta que se publiquen las notas{{else}}Terminó {{fecha .Cierra}}{{end}}</span></a></li>{{end}}</ul></section>{{end}}
+{{template "pie"}}{{end}}
+
+{{define "tarea"}}{{template "cabeza" dict "Titulo" .Tarea.Titulo "Clase" "" "Yo" .Yo}}
+<div class="titular">
+  <h1>{{.Tarea.Titulo}}</h1>
+  {{if and .Tarea.Cierra .Tarea.Abierta}}<p class="reloj" data-cierra="{{.Tarea.Cierra}}" data-ahora="{{ahora}}"></p>{{end}}
+</div>
+{{if .Tarea.Antes}}
+  <p class="bajada">{{.Tarea.Clase}}. Empieza {{fecha .Tarea.Abre}}. Esta página se abre sola a esa hora.</p>
+  <p class="reloj grande" data-abre="{{.Tarea.Abre}}" data-ahora="{{ahora}}"></p>
+{{else}}
+  {{if .Tarea.Examen}}<p class="bajada">{{if .Tarea.Abierta}}Podés entregar todas las veces que quieras: vale tu mejor entrega. Si se acaba el tiempo, se entrega sola la última versión guardada. Tu profe ve si salís de la pestaña del examen.{{else if .Tarea.Publicada}}Estas son tus notas.{{else}}El examen terminó. Vas a ver tu resultado cuando se publiquen las notas.{{end}}</p>{{end}}
+  {{if .Tarea.Competencia}}<p class="bajada">Cada intento fallido suma 10 minutos. <a href="/tarea/{{.Tarea.ID}}/tabla">Ver la tabla de posiciones</a></p>{{end}}
+  <ul class="tareas">{{$t := .Tarea}}{{range .Ejercicios}}
+    <li><a href="/tarea/{{$t.ID}}/{{.Ejercicio.ID}}"><b>{{.Ejercicio.Titulo}}</b><span class="con-tira">{{template "tira" .Tira}} {{.Dice}}</span>
+    <span>{{if $t.Reservada}}Vale {{num .Ejercicio.Puntos}} puntos{{else}}{{num .Puntos}} de {{num .Ejercicio.Puntos}} puntos{{end}}</span></a></li>{{end}}</ul>
+  {{if not .Tarea.Reservada}}<p class="suma">En total: <b>{{with .Nota}}{{if .Puntos}}{{num .Puntos}}{{else}}{{num $.Suma}}{{end}}{{else}}{{num .Suma}}{{end}}</b> de {{num .Total}} puntos</p>
+  {{with .Nota}}{{if .Comentario}}<p class="comentario">{{.Comentario}}</p>{{end}}{{end}}{{end}}
+{{end}}
+{{template "pie"}}{{end}}
+
+{{define "trabajar"}}{{template "cabeza" dict "Titulo" .Ejercicio.Titulo "Clase" "ancha" "Yo" .Yo}}
+<div class="mesa{{if .Respuesta}} corta{{end}}" data-tarea="{{.Tarea.ID}}" data-ejercicio="{{.Ejercicio.ID}}" data-yo="{{.Yo.ID}}" data-hora="{{.Borrador.Hora}}"
+     {{if and .Tarea.Examen .Tarea.Abierta (not .Yo.Profe)}}data-examen="1"{{end}}>
+  <section class="consigna">
+    <p class="migas"><a href="/tarea/{{.Tarea.ID}}">{{.Tarea.Titulo}}</a></p>
+    {{if gt (len .Todos) 1}}<nav class="saltos" aria-label="Ejercicios">{{$e := .Ejercicio.ID}}{{$t := .Tarea.ID}}{{range $i, $x := .Todos}}<a href="/tarea/{{$t}}/{{$x.ID}}"{{if eq $x.ID $e}} aria-current="page"{{end}} title="{{$x.Titulo}}">{{mas $i 1}}</a>{{end}}</nav>{{end}}
+    <h1>{{.Ejercicio.Titulo}}</h1>
+    {{range bloques .Ejercicio.Enunciado}}{{if .Codigo}}<pre class="firma">{{.Texto}}</pre>{{else}}<p class="enunciado">{{.Texto}}</p>{{end}}{{end}}
+    {{with .Funciones}}<p>{{if gt (len .) 1}}El juez llama a estas funciones{{else}}El juez llama a esta función{{end}}. No cambies el nombre ni los parámetros:</p>
+    <pre class="firma">{{range .}}{{.Firma}}
+{{end}}</pre>{{end}}
+    {{with .Exige}}<h2>La consigna pide</h2><ul class="exige">{{range .}}<li>{{if .Nota}}{{.Texto}}: {{.Nota}}{{else}}{{.Texto}}{{end}}</li>{{end}}</ul>{{end}}
+    {{with .Visibles}}<h2>Casos de ejemplo</h2>
+    <ul class="ejemplos">{{range .}}<li><code>{{.Texto}}</code>
+      {{if .Funcion}}<span>{{if ne .Devuelve nil}}devuelve <code>{{mostrar .Devuelve}}</code>{{end}}{{$c := .}}{{range $k, $v := .Modifica}} {{$k}} queda <code>{{$.Interpretado.MostrarModifica $c $k}}</code>{{end}}</span>
+      {{else}}<dl>{{range .Esperado}}<div><dt>{{.Nombre}}</dt><dd>{{.Espera}}</dd></div>{{end}}</dl>{{end}}</li>{{end}}</ul>{{end}}
+    {{if and .Ocultos (not .Respuesta)}}<p class="nota">Además hay {{.Ocultos}} {{if eq .Ocultos 1}}caso oculto{{else}}casos ocultos{{end}}{{if .Tarea.Reservada}}. Su resultado se ve cuando se publiquen las notas{{end}}.</p>{{end}}
+  </section>
+  <section class="hoja">
+    <div class="tapa">
+      {{if gt (len .Lenguajes) 1}}<div class="opciones" role="radiogroup" aria-label="Lenguaje">{{$b := .Borrador.Lenguaje}}{{range .Lenguajes}}<label><input type="radio" name="lenguaje" value="{{.}}"{{if eq . $b}} checked{{end}}>{{lenguaje .}}</label>{{end}}</div>
+      {{else}}<input type="hidden" name="lenguaje" value="{{.Borrador.Lenguaje}}"><span>{{lenguaje .Borrador.Lenguaje}}</span>{{end}}
+      <span class="guardado" role="status"></span>
+      {{if and .Tarea.Cierra .Tarea.Abierta}}<span class="reloj" data-cierra="{{.Tarea.Cierra}}" data-ahora="{{ahora}}"></span>{{end}}
+    </div>
+    {{range $l, $c := .Plantillas}}<template data-plantilla="{{$l}}">{{$c}}</template>{{end}}
+    <div class="editor"><div class="numeros" aria-hidden="true"></div>
+      <div class="papel"><pre aria-hidden="true"></pre><textarea aria-label="{{if .Respuesta}}Tu respuesta{{else}}Tu código{{end}}" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="{{.MaxCodigo}}"{{if and .Tarea.Cerrada (not .Yo.Profe)}} readonly{{end}}>
+{{.Borrador.Codigo}}</textarea></div></div>
+    <div class="acciones">{{if or .Tarea.Abierta .Yo.Profe}}<button class="entregar">Entregar</button><span class="nota teclas">También con Ctrl + Enter</span>{{else}}<span class="nota">Esta tarea ya terminó.</span>{{end}}</div>
+    <div class="resultado" aria-live="polite">{{with .Informe}}{{template "informe" dict "Informe" . "Tarea" $.Tarea}}{{end}}</div>
+  </section>
+</div>
+{{template "pie"}}{{end}}
+
+{{define "aviso"}}<li>{{if .A.Linea}}<p class="linea"><b>Línea {{.A.Linea}}</b>{{with renglon .Codigo .A.Linea}} <code>{{.}}</code>{{end}}</p>{{end}}<p>{{.A.Texto}}</p>{{with .A.Ayuda}}<p class="ayuda">{{.}}</p>{{end}}</li>{{end}}
+
+{{define "informe"}}{{with .Informe}}<div class="informe" data-id="{{.Entrega.ID}}" data-estado="{{.Entrega.Estado}}" data-lineas="{{.Lineas}}">
+{{if eq .Entrega.Estado "cola"}}<p class="espera">Corrigiendo{{if .Delante}}. Hay {{.Delante}} {{if eq .Delante 1}}entrega{{else}}entregas{{end}} antes{{end}}…</p>
+{{else if eq .Entrega.Estado "falla"}}<p class="alerta">El juez no pudo corregir esta entrega. No es culpa de tu código y no te resta puntos: quedó guardada y tu profe puede volver a corregirla.</p>
+{{else if not .Compila}}{{$codigo := .Entrega.Codigo}}
+  <p class="veredicto mal">No compila</p>
+  <p class="nota">Empezá por el primero: muchas veces, al arreglarlo, desaparecen los demás.</p>
+  <ol class="fallas">{{range .Errores}}{{template "aviso" dict "A" . "Codigo" $codigo}}{{end}}</ol>
+{{else}}{{$codigo := .Entrega.Codigo}}
+  <p class="veredicto {{if eq .Pasados .Total}}bien{{if not .Tapados}} todo{{end}}{{else}}mal{{end}}">{{template "tira" .Tira}} {{if and (eq .Pasados .Total) (not .Tapados)}}Pasó todos los casos{{else}}Pasó {{.Pasados}} de {{.Total}}{{if .Tapados}} casos de ejemplo{{else}} casos{{end}}{{end}}</p>
+  {{if .Tapados}}<p class="nota">Los {{.Tapados}} casos ocultos ya se corrieron. Su resultado se ve cuando se publiquen las notas.</p>{{end}}
+  <ol class="casos">{{range .Casos}}<li class="{{if .Paso}}si{{else}}no{{end}}"><i class="{{if .Paso}}si{{else}}no{{end}}" aria-hidden="true"></i>
+    <div><p><code>{{.Texto}}</code> <span class="dice">{{if .Paso}}bien{{else}}{{.Detalle}}{{end}}</span>{{if and .Oculto $.Informe.ConTodos}} <span class="nota">oculto</span>{{end}}</p>
+    {{if not .Paso}}
+    {{with .Linea}}<p class="linea"><b>Línea {{.}}</b>{{with renglon $codigo .}} <code>{{.}}</code>{{end}}</p>{{end}}
+    {{with .Puntos}}<div class="rollo"><table class="puntos"><thead><tr><th>Resultado</th><th>Esperaba</th><th>Mostraste</th></tr></thead><tbody>{{range .}}<tr class="{{if .Paso}}si{{else}}no{{end}}"><th scope="row">{{.Nombre}}</th><td>{{.Espera}}</td><td>{{if .Paso}}bien{{else}}{{or .Dio "no está"}}{{end}}</td></tr>{{if .Pista}}<tr class="porque"><td colspan="3">{{.Pista}}</td></tr>{{end}}{{end}}</tbody></table></div>{{end}}
+    {{with .Pista}}<p class="ayuda">{{.}}</p>{{end}}
+    {{with .Nota}}<p class="nota">Este caso prueba: {{.}}</p>{{end}}
+    {{range .Avisos}}<p class="linea"><b>Línea {{.Linea}}</b>{{with renglon $codigo .Linea}} <code>{{.}}</code>{{end}} {{.Texto}}</p>{{end}}
+    {{with .Pasos}}<details><summary>Ver la pantalla de tu programa</summary><pre class="salida">{{range .}}{{.Sale}}{{if .Leyo}}<b>{{.Entra}}</b>
+{{end}}{{end}}</pre></details>{{end}}{{end}}</div></li>{{end}}</ol>
+{{end}}
+{{if .SinProbar}}{{$codigo := .Entrega.Codigo}}<details class="advertencias"><summary>{{if eq (len .SinProbar) 1}}Una línea que ninguna prueba hizo correr{{else}}{{len .SinProbar}} líneas que ninguna prueba hizo correr{{end}}</summary><p class="nota">Puede ser un control de más, o un error que solo aparece con un dato muy raro. Conviene mirarlas.</p>{{range .SinProbar}}<p class="linea"><b>Línea {{.}}</b>{{with renglon $codigo .}} <code>{{.}}</code>{{end}}</p>{{end}}</details>{{end}}
+{{if .Compila}}{{$codigo := .Entrega.Codigo}}{{with .Avisos}}<details class="advertencias"><summary>{{len .}} {{if eq (len .) 1}}advertencia{{else}}advertencias{{end}} del compilador</summary><ol class="fallas">{{range .}}{{template "aviso" dict "A" . "Codigo" $codigo}}{{end}}</ol></details>{{end}}{{end}}
+{{if .Entrega.Hora}}<p class="nota">{{if .Entrega.Automatica}}Se entregó sola al terminar el tiempo{{else}}Entregado a las {{horaSeg .Entrega.Hora}}{{end}}</p>{{end}}
+</div>{{end}}{{end}}
+
+{{define "tabla"}}{{template "cabeza" dict "Titulo" (printf "Tabla de %s" .Tarea.Titulo) "Clase" "ancha proyector" "Yo" .Yo}}
+<div class="titular"><h1>{{.Tarea.Titulo}}</h1>{{if .Tarea.Abierta}}<p class="reloj" data-cierra="{{.Tarea.Cierra}}" data-ahora="{{ahora}}"></p>{{else}}<p class="reloj">Terminó</p>{{end}}</div>
+<div data-refrescar="4000">{{template "tabla-parte" .}}</div>
+{{template "pie"}}{{end}}
+
+{{define "tabla-parte"}}
+{{if gt (len .Secciones) 1}}<section class="secciones"><h2>Resueltos por alumno, en promedio</h2>
+<ol>{{range .Secciones}}<li><span>{{.Curso}}</span><span class="pista"><svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="{{.Ancho}}" height="1"/></svg></span><b>{{num .Promedio}}</b></li>{{end}}</ol></section>{{end}}
+<div class="rollo"><table class="posiciones"><thead><tr><th class="n">Puesto</th><th>Alumno</th><th>Curso</th><th class="n">Resueltos</th><th class="n">Minutos</th>{{range $i, $e := .Ejercicios}}<th title="{{$e.Titulo}}">{{mas $i 1}}</th>{{end}}</tr></thead>
+<tbody>{{range .Puestos}}<tr{{if .Yo}} class="yo"{{end}}><td class="n">{{.Lugar}}</td><td>{{.Alumno}}</td><td>{{.Curso}}</td><td class="n">{{.Resueltos}}</td><td class="n">{{.Minutos}}</td>
+{{range .Tiras}}<td><span class="casilla {{.Clase}}">{{if eq .Clase "si"}}{{.Minutos}} min{{else if eq .Clase "no"}}{{.Intentos}} {{if eq .Intentos 1}}intento{{else}}intentos{{end}}{{else if eq .Clase "cola"}}…{{end}}</span></td>{{end}}</tr>{{end}}</tbody></table></div>
+{{end}}

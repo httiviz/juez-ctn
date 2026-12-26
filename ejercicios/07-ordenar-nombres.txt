@@ -1,0 +1,14 @@
+titulo: Ordenar nombres
+lenguajes: c
+funcion: void ordenar(char nombres[][40], int cantidad)
+
+Escribí la función ordenar, que recibe una lista de nombres y la deja en orden alfabético.
+Cada nombre ocupa como mucho 39 letras. Son hasta 30 nombres.
+
+casos:
+datos: largo 1..39, cantidad 1..30
+["Pedro", "Ana", "Maria"], 3 => nombres: ["Ana", "Maria", "Pedro"]
+["Bea", "Ana"], 2 => nombres: ["Ana", "Bea"]
+* ["Solo"], 1 => nombres: ["Solo"]
+* ["d", "c", "b", "a", "e"], 5 => nombres: ["a", "b", "c", "d", "e"]
+* ["Ana", "Ana", "Alba"], 3 => nombres: ["Alba", "Ana", "Ana"]

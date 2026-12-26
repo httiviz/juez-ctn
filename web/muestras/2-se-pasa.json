@@ -1,0 +1,32 @@
+{
+ "compila": true,
+ "casos": [
+  {
+   "texto": "aprobados([70, 45, 90], 3)",
+   "paso": false,
+   "detalle": "leés después del final de un vector o de un texto",
+   "pista": "Fijate hasta dónde llega el ciclo: en un vector de n lugares, la última posición es n - 1. Un texto necesita un lugar más para el '\\0'.",
+   "linea": 4,
+   "ms": 0
+  },
+  {
+   "texto": "aprobados([59, 60, 61], 3)",
+   "paso": false,
+   "detalle": "leés después del final de un vector o de un texto",
+   "pista": "Fijate hasta dónde llega el ciclo: en un vector de n lugares, la última posición es n - 1. Un texto necesita un lugar más para el '\\0'.",
+   "nota": "con 60 justo se aprueba, y con 59 no",
+   "linea": 4,
+   "ms": 0
+  },
+  {
+   "texto": "aprobados([10, 30], 2)",
+   "paso": false,
+   "detalle": "leés después del final de un vector o de un texto",
+   "pista": "Fijate hasta dónde llega el ciclo: en un vector de n lugares, la última posición es n - 1. Un texto necesita un lugar más para el '\\0'.",
+   "linea": 4,
+   "ms": 0
+  }
+ ],
+ "pasados": 0,
+ "total": 3
+}

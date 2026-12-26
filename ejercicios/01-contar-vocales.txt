@@ -1,0 +1,15 @@
+titulo: Contar vocales
+lenguajes: c, python
+funcion: int contarVocales(char texto[])
+
+Escribí la función contarVocales, que recibe un texto y devuelve cuántas vocales tiene.
+Cuentan las mayúsculas y las minúsculas. El texto tiene hasta 99 caracteres, sin acentos.
+
+casos:
+datos: largo 0..99
+"Hola mundo" => 4
+"xyz" => 0
+"AEIOU aeiou" => 10
+* "" => 0
+* "Colegio Tecnico Nacional" => 11
+* "a" => 1

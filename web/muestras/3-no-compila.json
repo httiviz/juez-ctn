@@ -1,0 +1,32 @@
+{
+ "compila": false,
+ "errores": [
+  {
+   "linea": 3,
+   "texto": "falta ‘,’ o ‘;’ antes de ‘for’",
+   "ayuda": "Falta un punto y coma. Suele ser al final del renglón anterior al que se marca."
+  },
+  {
+   "linea": 3,
+   "texto": "‘i’ no está declarada",
+   "ayuda": "Declarala antes de usarla, por ejemplo int i; y fijate que esté escrita igual en todos lados: C distingue mayúsculas."
+  },
+  {
+   "linea": 3,
+   "texto": "falta ‘;’ antes de ‘)’",
+   "ayuda": "Falta un punto y coma. Suele ser al final del renglón anterior al que se marca."
+  },
+  {
+   "linea": 3,
+   "texto": "falta statement antes de ‘)’"
+  }
+ ],
+ "avisos": [
+  {
+   "linea": 1,
+   "texto": "se definió el parámetro ‘notas’ pero no se usa"
+  }
+ ],
+ "pasados": 0,
+ "total": 3
+}

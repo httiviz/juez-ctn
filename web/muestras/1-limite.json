@@ -1,0 +1,28 @@
+{
+ "compila": true,
+ "casos": [
+  {
+   "texto": "aprobados([70, 45, 90], 3)",
+   "paso": true,
+   "revela": true,
+   "ms": 0
+  },
+  {
+   "texto": "aprobados([59, 60, 61], 3)",
+   "paso": false,
+   "detalle": "esperaba 2, dio 1",
+   "pista": "te da uno de menos: fijate dónde empieza y dónde termina el ciclo, o si te falta contar algún caso",
+   "nota": "con 60 justo se aprueba, y con 59 no",
+   "revela": true,
+   "ms": 0
+  },
+  {
+   "texto": "aprobados([10, 30], 2)",
+   "paso": true,
+   "revela": true,
+   "ms": 0
+  }
+ ],
+ "pasados": 2,
+ "total": 3
+}

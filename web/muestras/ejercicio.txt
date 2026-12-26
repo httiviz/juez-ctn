@@ -1,0 +1,10 @@
+titulo: Contar aprobados
+lenguajes: c
+funcion: int aprobados(int notas[], int n)
+
+Devolvé cuántas notas aprueban. Se aprueba con 60.
+
+casos:
+[70, 45, 90], 3 => 2
+[59, 60, 61], 3 => 2 // con 60 justo se aprueba, y con 59 no
+[10, 30], 2 => 0
