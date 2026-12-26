@@ -61,6 +61,8 @@ func mirarCodigo(ent Entrega) pistasDeCodigo {
 			p.numeros = append(p.numeros, float64(n))
 		}
 	}
+	// Un número así de grande no es un largo ni una posición, y no entra en un entero.
+	p.numeros = slices.DeleteFunc(p.numeros, func(n float64) bool { return math.Abs(n) > 1<<53 })
 	p.numeros, p.textos, p.letras = sinRepetir(p.numeros), sinRepetir(p.textos), sinRepetir(p.letras)
 	return p
 }
@@ -319,7 +321,7 @@ func (g *inventor) mezclado(cuantos int) []dato {
 						if b := elegir(g, g.p.letras); strings.Contains(g.f.letras, string(b)) {
 							donde := g.IntN(len(s))
 							if len(g.p.numeros) > 0 && g.IntN(2) == 0 {
-								if n := elegir(g, g.p.numeros); n >= 0 && int(n) < len(s) {
+								if n := elegir(g, g.p.numeros); n >= 0 && n < float64(len(s)) {
 									donde = int(n)
 								}
 							}

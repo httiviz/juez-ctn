@@ -25,7 +25,6 @@ const (
 	datosBase     = 200
 	datosDirigido = 140
 	datosMezclado = 160
-	topeRepaso    = 9 * time.Second
 )
 
 // Python tarda más en arrancar.
@@ -361,6 +360,7 @@ func (r *repasador) resolver(m *maestro, f *forma, d dato) (*Caso, error) {
 	if v.falla != nil || v.dudoso || v.d.pidioMas || v.d.sinLeer > 0 {
 		return nil, nil
 	}
+	c.cpu = v.cpu
 	if f.funcion == "" {
 		return r.anotarSalida(c, v.d), nil
 	}
@@ -445,18 +445,17 @@ func (r *repasador) anotarSalida(c *Caso, d dialogo) *Caso {
 	return c
 }
 
+// Lo que puede gastar una entrega en el repaso. Se cuenta su tiempo de procesador, que no depende
+// de cuántos entreguen a la vez; el reloj es solo un tope para no frenar la cola.
+const (
+	topeProcesador = 9 * time.Second
+	topeReloj      = 45 * time.Second
+)
+
 // repasar corre la entrega con datos inventados. Devuelve el caso que se le agrega al resultado
 // y las líneas que ninguna prueba hizo correr.
 func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (rc ResultadoCaso, sinProbar []int, err error) {
 	rc = ResultadoCaso{Oculto: true, Repaso: true}
-	defer func() { // un error del juez al inventar datos no le puede costar la nota a nadie
-		if x := recover(); x != nil {
-			log.Printf("el repaso falló: %v\n%s", x, debug.Stack())
-			rc = ResultadoCaso{Texto: "Repaso: no se pudo hacer", Oculto: true, Repaso: true, Paso: true}
-			sinProbar, err = nil, nil
-		}
-	}()
-	fin := time.Now().Add(topeRepaso)
 	r := repasadorDe(e)
 	m := &maestro{r: r}
 	defer m.cerrar()
@@ -468,20 +467,28 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	}
 	corridos := map[*Caso]bool{}
 	var usados []*Caso
+	saltados := 0
+	var gasto, gastoProfe, reloj time.Duration // reloj: solo lo que tarda la entrega, no la solución
 	probar := func(casos []*Caso) (bool, error) {
 		casos = slices.Clone(casos)
 		// De menor a mayor: si algo falla, se muestra el ejemplo más simple.
 		slices.SortStableFunc(casos, func(a, b *Caso) int { return len(a.Texto) - len(b.Texto) })
 		for _, c := range casos {
-			if corridos[c] || time.Now().After(fin) {
+			if corridos[c] {
+				continue
+			}
+			if gasto > topeProcesador || reloj > topeReloj {
+				saltados++
 				continue
 			}
 			corridos[c] = true
 			usados = append(usados, c)
 			x := ResultadoCaso{Texto: "Repaso: " + c.Texto, Oculto: true, Repaso: true, Nota: c.Nota}
+			inicio := time.Now()
 			_, err := correrCaso(b, e, c, ent.Lenguaje, ent.Codigo, comandos[c.Funcion], &x)
+			reloj += time.Since(inicio)
 			if errors.Is(err, errCajaRota) {
-				x.Detalle, err = "usó demasiada memoria o demasiados procesos", nil
+				x.Detalle, err = seComioTodo, nil
 			}
 			if err != nil {
 				return false, err
@@ -491,8 +498,19 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 				return false, nil
 			}
 			rc.Milisegs += x.Milisegs
+			gasto += time.Duration(x.cpu) * time.Millisecond
+			gastoProfe += time.Duration(c.cpu) * time.Millisecond
 		}
 		return true, nil
+	}
+	// inventar no puede cortar la corrección por algo que esté escrito en el código del alumno.
+	inventar := func(hacer func() []dato) (r []dato) {
+		defer func() {
+			if x := recover(); x != nil {
+				log.Printf("no se pudieron inventar datos: %v\n%s", x, debug.Stack())
+			}
+		}()
+		return hacer()
 	}
 
 	propias := mirarCodigo(ent)
@@ -500,7 +518,7 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	casos := slices.Clone(r.base)
 	for _, f := range r.formas {
 		n := cuantosDatos(datosDirigido, ent.Lenguaje) / len(r.formas)
-		cs, err := r.preguntar(m, f, f.inventor(raras, "dirigido", ent.Codigo, f.funcion).dirigido(n))
+		cs, err := r.preguntar(m, f, inventar(func() []dato { return f.inventor(raras, "dirigido", ent.Codigo, f.funcion).dirigido(n) }))
 		if err != nil {
 			return rc, nil, err
 		}
@@ -513,11 +531,11 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	if sinProbar, err = cobertura(b, e, ent, comandos, usados); err != nil {
 		return rc, nil, err
 	}
-	if len(sinProbar) > 0 && len(propias.numeros)+len(propias.textos)+len(propias.letras) > 0 {
+	if len(sinProbar) > 0 && saltados == 0 && len(propias.numeros)+len(propias.textos)+len(propias.letras) > 0 {
 		casos = nil
 		for _, f := range r.formas {
 			n := cuantosDatos(datosMezclado, ent.Lenguaje) / len(r.formas)
-			cs, err := r.preguntar(m, f, f.inventor(propias, "mezclado", ent.Codigo, f.funcion).mezclado(n))
+			cs, err := r.preguntar(m, f, inventar(func() []dato { return f.inventor(propias, "mezclado", ent.Codigo, f.funcion).mezclado(n) }))
 			if err != nil {
 				return rc, nil, err
 			}
@@ -531,8 +549,20 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 		}
 	}
 	rc.Paso, rc.Texto = true, fmt.Sprintf("Repaso con %d datos nuevos", len(usados))
-	if len(usados) == 0 {
+	switch {
+	case len(usados)+saltados == 0:
 		rc.Texto = "Repaso: con este ejercicio no se pueden inventar datos"
+	case saltados == 0:
+	case gasto > topeProcesador && gasto < 5*gastoProfe:
+		// La solución del profe también es pesada: no es un defecto de la entrega.
+		rc.Texto = fmt.Sprintf("Repaso con %d datos nuevos de %d: el ejercicio es pesado", len(usados), len(usados)+saltados)
+	default: // no se aprueba lo que no se llegó a probar
+		rc.Paso, rc.Texto = false, "Repaso con datos nuevos"
+		rc.Detalle = "tarda demasiado: no se llegaron a probar todos los datos"
+		rc.Pista = "Fijate si algún ciclo da muchas más vueltas de las que hacen falta."
+		if gasto <= topeProcesador && reloj/time.Duration(len(usados)) < 300*time.Millisecond {
+			return rc, nil, errors.New("la máquina está muy cargada y el repaso no terminó") // se reintenta
+		}
 	}
 	return rc, sinProbar, nil
 }
@@ -605,7 +635,9 @@ func lineasSinCorrerC(b *caja, e *Ejercicio, comandos map[string]comando, casos 
 		return nil, err
 	}
 	var crudo [][3]any
-	json.Unmarshal(res.Salida, &crudo)
+	if err := json.Unmarshal(res.Salida, &crudo); err != nil {
+		log.Printf("no se pudo leer la cobertura: %v: %s", err, recortar(string(res.Errores), 300))
+	}
 	var r []sinCorrer
 	for _, l := range crudo {
 		n, _ := l[0].(float64)
@@ -621,7 +653,9 @@ func lineasSinCorrerPython(b *caja, corrio map[[2]int]bool) ([]sinCorrer, error)
 		return nil, err
 	}
 	var crudo [][3]any
-	json.Unmarshal(res.Salida, &crudo)
+	if err := json.Unmarshal(res.Salida, &crudo); err != nil {
+		log.Printf("no se pudo leer la cobertura: %v: %s", err, recortar(string(res.Errores), 300))
+	}
 	entro := map[int]bool{} // funciones que alguna vez se llamaron
 	for k := range corrio {
 		entro[k[0]] = true

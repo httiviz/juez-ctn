@@ -47,6 +47,8 @@ type ResultadoCaso struct {
 	Avisos   []Aviso `json:"avisos,omitempty"`
 	Repaso   bool    `json:"repaso,omitempty"` // datos inventados por el juez
 	Milisegs int64   `json:"ms"`
+
+	cpu int64
 }
 
 // MaxCodigo es el tamaño máximo de una entrega.
@@ -272,7 +274,7 @@ type vuelta struct {
 	archivos map[string]string // los que dejó escritos
 	devuelve any               // función
 	params   []any
-	ms       int64
+	ms, cpu  int64
 }
 
 // opcionesASan: con los mismos datos, un error de memoria tiene que dar siempre lo mismo.
@@ -317,7 +319,7 @@ func ejecutar(b *caja, e *Ejercicio, c *Caso, lenguaje string, cmd comando) (v v
 		log.Printf("no arrancó un programa: %s", recortar(textoErr, 300))
 		return v, errCajaRota
 	}
-	v.ms, v.archivos = res.Ms, res.Archivos
+	v.ms, v.cpu, v.archivos = res.Ms, res.Cpu, res.Archivos
 	v.d = leerDialogo(res, c.Entrada)
 	falla := func(a Aviso) (vuelta, error) { v.falla = &a; return v, nil }
 	var graves []Aviso
@@ -376,7 +378,7 @@ func ejecutar(b *caja, e *Ejercicio, c *Caso, lenguaje string, cmd comando) (v v
 	} else {
 		v.devuelve, v.params, ok = leerResultado(f, canal)
 	}
-	if !ok {
+	if !ok || len(v.params) != len(f.Parametros) {
 		return falla(Aviso{Texto: "el programa terminó antes de que la función devolviera su resultado",
 			Ayuda: "La función cortó todo con exit(). Para devolver un resultado se usa return."})
 	}
@@ -392,7 +394,7 @@ func correrCaso(b *caja, e *Ejercicio, c *Caso, lenguaje, codigo string, cmd com
 		return false, err
 	}
 	f := e.funcion(c.Funcion)
-	rc.Milisegs, rc.Avisos = v.ms, v.avisos
+	rc.Milisegs, rc.cpu, rc.Avisos = v.ms, v.cpu, v.avisos
 	if f == nil || v.d.todo() != "" { // de una función se muestra lo que haya impreso
 		rc.Pasos = v.d.paraMostrar()
 	}
@@ -415,7 +417,7 @@ func correrCaso(b *caja, e *Ejercicio, c *Caso, lenguaje, codigo string, cmd com
 	}
 	for i, p := range f.Parametros {
 		espera, hay := c.Modifica[p.Nombre]
-		if i >= len(params) || lenguaje == "c" && p.escalar() {
+		if lenguaje == "c" && p.escalar() {
 			continue
 		}
 		dio := params[i]

@@ -284,7 +284,7 @@ func (t *taller) enlazar(codigo string, fi *ficha, finales map[int]finalAbierto,
 	cmd.contar = func() ([]string, error) {
 		_, c, err := t.entrega(codigo, "-O0 -w --coverage", "veces.o")
 		if err == nil && c.Codigo == 0 {
-			c, err = t.correr(t.guion("--coverage", "veces.o", "veces", llamadas), nil)
+			c, err = t.correr(t.guion("--coverage -Wl,-u,__gcov_dump", "veces.o", "veces", llamadas), nil)
 		}
 		if err != nil || c.Codigo != 0 {
 			return nil, err

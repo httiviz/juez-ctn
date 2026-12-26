@@ -63,6 +63,7 @@ type corrida struct {
 	Codigo  int    `json:"codigo"` // negativo: lo cortó una señal
 	Motivo  string `json:"motivo"` // tiempo, memoria, salida, arranque o vacío
 	Ms      int64  `json:"ms"`
+	Cpu     int64  `json:"cpu"` // milisegundos de procesador: no dependen de cuán cargada esté la máquina
 	Salida  []byte `json:"salida"`
 	Errores []byte `json:"errores"`
 	Canal   []byte `json:"canal"` // lo que contestó el arnés

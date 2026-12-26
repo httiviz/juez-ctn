@@ -76,6 +76,8 @@ type Caso struct {
 
 	Exige string // lo que pide la consigna sobre el código: strcmp, 3 funciones, procedimiento
 	Nota  string // qué prueba este caso, para explicárselo al alumno
+
+	cpu int64 // en el repaso, lo que tardó la solución del profe
 }
 
 // Control es un resultado que el programa muestra con un nombre: «Promedio: 7.50».

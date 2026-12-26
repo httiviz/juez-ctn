@@ -422,6 +422,8 @@ func entradaPython(c *Caso) []byte {
 	return b
 }
 
+// leerResultadoPython lee lo que contestó el arnés. El código del alumno también puede escribir en
+// ese canal: si hay más de un resultado, alguno no es del arnés y no vale ninguno.
 func leerResultadoPython(canal string) (devuelve any, args []any, ok bool) {
 	for _, linea := range strings.Split(canal, "\n") {
 		var r struct {
@@ -431,11 +433,14 @@ func leerResultadoPython(canal string) (devuelve any, args []any, ok bool) {
 		d := json.NewDecoder(strings.NewReader(linea))
 		d.UseNumber()
 		if d.Decode(&r) == nil && r.A != nil {
+			if ok {
+				return nil, nil, false
+			}
 			args, _ = deJSON(*r.A).([]any)
-			return deJSON(r.R), args, true
+			devuelve, ok = deJSON(r.R), true
 		}
 	}
-	return nil, nil, false
+	return devuelve, args, ok
 }
 
 func deJSON(v any) any {

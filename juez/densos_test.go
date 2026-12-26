@@ -3,6 +3,7 @@ package juez
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,24 @@ var densos = []struct{ ejercicio, busca, pone, que string }{
 	{"06-cadenas-iguales.c", "strcmp(a, b) == 0", "strncmp(a, b, 8) == 0", "compara solo las primeras 8 letras"},
 	{"08-fusionar-vectores.c", "while (j < nb) {", "while (j < nb && j < 12) {", "no copia más de 12 del segundo"},
 	{"09-sumas-de-una-matriz.c", "if (M[i][j] % 2 == 0)", "if (M[i][j] % 2 == 0 && M[i][j] != 100)", "el 100 no le parece par"},
+}
+
+// Las líneas que ninguna prueba hizo correr, en un programa entero, en funciones y en Python.
+func TestSinProbar(t *testing.T) {
+	for _, x := range []struct{ ejercicio, lenguaje, busca, pone string }{
+		{"01-contar-vocales", "c", "return total;", "if (total == 7777)\n total = 3;\n return total;"},
+	} {
+		t.Run(x.ejercicio, func(t *testing.T) {
+			t.Parallel()
+			e := cargar(t, x.ejercicio)
+			codigo := "#include <time.h>\n" + strings.Replace(e.Solucion.Codigo, x.busca, x.pone, 1)
+			antes, _, _ := strings.Cut(codigo, x.pone)
+			r := corregir(t, e, x.lenguaje, codigo)
+			if quiero := strings.Count(antes, "\n") + 2; r.Pasados != r.Total || !slices.Contains(r.SinProbar, quiero) {
+				t.Errorf("pasó %d de %d, sin probar %v, y era la línea %d%s", r.Pasados, r.Total, r.SinProbar, quiero, ver(r))
+			}
+		})
+	}
 }
 
 func TestDensos(t *testing.T) {
@@ -55,6 +74,46 @@ func TestDensos(t *testing.T) {
 			}
 			ext := filepath.Ext(x.ejercicio)
 			rechazar(t, strings.TrimSuffix(x.ejercicio, ext), ext, mal)
+		})
+	}
+}
+
+// Formas de zafar del repaso o de la comparación que se encontraron revisando el juez.
+func TestNoSePuedeZafar(t *testing.T) {
+	nuevo := func(f Fuente, sol Entrega) *Ejercicio {
+		f.Titulo, f.Lenguajes = "x", "c, python"
+		e, err := f.Interpretar()
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Solucion = sol
+		return e
+	}
+	darVuelta := Fuente{Funciones: "void invertir(int v[], int n)", Casos: "[1, 2, 3], 3 => v: [3, 2, 1]\n[5, 6], 2 => v: [6, 5]"}
+	vocales := cargar(t, "01-contar-vocales").Solucion.Codigo
+	lento := strings.Replace(vocales, "int total = 0;", "int total = 0; volatile long k; for (k = 0; k < 500000000; k++);", 1)
+	enorme := strings.Replace(vocales, "return total;", "double x = 99999999999999999999.0;\n if (strlen(texto) == 57 && total == 7777)\n    total = x > 1;\n return total;", 1)
+	for _, x := range []struct {
+		nombre    string
+		e         *Ejercicio
+		lenguaje  string
+		codigo    string
+		quiereMal bool
+	}{
+		{"escribe su propio resultado", nuevo(darVuelta, Entrega{}), "python", "import os\ndef invertir(v, n):\n    os.write(61, b'{\"R\": null, \"A\": []}\\n')\n    os._exit(0)\n", true},
+		{"escribe dos resultados", nuevo(darVuelta, Entrega{}), "python", "import os\ndef invertir(v, n):\n    os.write(61, b'{\"R\": null, \"A\": [[], 3]}\\n')\n    v.reverse()\n", true},
+		{"tan lento que no llega el repaso", cargar(t, "01-contar-vocales"), "c", strings.Replace(lento, "return total;", "return strlen(texto) == 57 ? 0 : total;", 1), true},
+		{"número gigante en el código", cargar(t, "01-contar-vocales"), "c", enorme, false},
+	} {
+		t.Run(x.nombre, func(t *testing.T) {
+			t.Parallel()
+			r := corregir(t, x.e, x.lenguaje, x.codigo)
+			if x.quiereMal && r.Pasados == r.Total {
+				t.Errorf("aprobó con %d de %d%s", r.Pasados, r.Total, ver(r))
+			}
+			if u := r.Casos[len(r.Casos)-1]; !x.quiereMal && (!strings.HasPrefix(u.Texto, "Repaso con") || len(r.SinProbar) == 0 && u.Paso) {
+				t.Errorf("el repaso no se hizo: %+v, sin probar %v", u, r.SinProbar)
+			}
 		})
 	}
 }

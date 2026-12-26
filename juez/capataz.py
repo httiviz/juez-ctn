@@ -379,6 +379,7 @@ def correr(p):
         vaciar(uid)
     en64 = lambda x: base64.b64encode(x).decode()
     return {"codigo": codigo, "motivo": motivo, "ms": int((time.monotonic() - inicio) * 1000),
+            "cpu": int((uso.ru_utime + uso.ru_stime) * 1000),
             "salida": en64(recibido[sale]), "errores": en64(recibido[falla]),
             "canal": en64(recibido[canal]) if canal >= 0 else "",
             "lecturas": usuario.lecturas, "sin_leer": sin_leer, "tras_fin": usuario.tras_fin,
