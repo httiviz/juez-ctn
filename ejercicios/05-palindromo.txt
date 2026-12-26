@@ -1,4 +1,5 @@
 titulo: Palíndromo
+temas: cadenas, comparar textos, funciones
 lenguajes: c, python
 funcion: int esPalindromo(char texto[])
 

@@ -1,4 +1,5 @@
 titulo: Pasar a mayúsculas
+temas: cadenas, mayúsculas, funciones
 lenguajes: c
 funcion: void aMayusculas(char texto[])
 

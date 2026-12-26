@@ -1,4 +1,5 @@
 titulo: Sumas de una matriz
+temas: matrices, contadores, punteros, funciones
 lenguajes: c
 funcion: int sumaTotal(int M[6][8])
 funcion: float promedio(int M[6][8])

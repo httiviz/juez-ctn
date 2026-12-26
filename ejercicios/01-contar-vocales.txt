@@ -1,4 +1,5 @@
 titulo: Contar vocales
+temas: cadenas, contadores, funciones
 lenguajes: c, python
 funcion: int contarVocales(char texto[])
 

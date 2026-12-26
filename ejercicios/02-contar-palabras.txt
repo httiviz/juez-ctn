@@ -1,4 +1,5 @@
 titulo: Contar palabras
+temas: cadenas, contadores
 lenguajes: c, python
 
 Hacé un programa que pida una frase y muestre cuántas palabras tiene.

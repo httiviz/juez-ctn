@@ -1,4 +1,5 @@
 titulo: Comparar dos cadenas
+temas: cadenas, comparar textos
 lenguajes: c, python
 
 Hacé un programa que pida dos cadenas y diga si son iguales o diferentes.

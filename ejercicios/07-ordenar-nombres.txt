@@ -1,4 +1,5 @@
 titulo: Ordenar nombres
+temas: cadenas, ordenar, funciones
 lenguajes: c
 funcion: void ordenar(char nombres[][40], int cantidad)
 

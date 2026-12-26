@@ -4,20 +4,25 @@
   {
    "texto": "aprobados([70, 45, 90], 3)",
    "paso": true,
+   "peso": 1,
    "ms": 0
   },
   {
    "texto": "aprobados([59, 60, 61], 3)",
    "paso": true,
    "nota": "con 60 justo se aprueba, y con 59 no",
+   "peso": 1,
    "ms": 0
   },
   {
    "texto": "aprobados([10, 30], 2)",
    "paso": true,
+   "peso": 1,
    "ms": 0
   }
  ],
  "pasados": 3,
- "total": 3
+ "total": 3,
+ "gano": 3,
+ "peso": 3
 }

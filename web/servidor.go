@@ -205,6 +205,8 @@ func (s *Servidor) Manejador() http.Handler {
 	m.HandleFunc("POST /profe/curso/{c}/alumnos", s.con(true, s.sumarAlumnos))
 	m.HandleFunc("POST /profe/curso/{c}/clave", s.con(true, s.claveNuevaPara))
 	m.HandleFunc("POST /profe/curso/{c}/quitar", s.con(true, s.quitarAlumno))
+	m.HandleFunc("GET /profe/curso/{c}/resumen", s.con(true, s.resumenCurso))
+	m.HandleFunc("GET /profe/curso/{c}/alumno/{u}", s.con(true, s.resumenAlumno))
 	m.HandleFunc("GET /profe/ejercicios", s.con(true, s.ejercicios))
 	m.HandleFunc("GET /profe/ejercicio/{e}", s.con(true, s.editarEjercicio))
 	m.HandleFunc("POST /profe/ejercicio/{e}", s.con(true, s.guardarEjercicio))

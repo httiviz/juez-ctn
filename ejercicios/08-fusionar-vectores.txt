@@ -1,4 +1,5 @@
 titulo: Fusionar vectores ordenados
+temas: vectores, punteros, funciones
 lenguajes: c
 funcion: void fusion(int a[], int na, int b[], int nb, int resultado[], int *nr)
 

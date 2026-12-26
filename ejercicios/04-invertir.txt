@@ -1,4 +1,5 @@
 titulo: Invertir una cadena
+temas: cadenas, funciones
 lenguajes: c
 funcion: void invertir(char texto[])
 

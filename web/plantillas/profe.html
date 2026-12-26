@@ -12,13 +12,13 @@
 {{template "pie"}}{{end}}
 
 {{define "curso"}}{{template "cabeza" dict "Titulo" .Curso.Nombre "Clase" "" "Yo" .Yo}}
-<h1>{{.Curso.Nombre}}</h1>
+<div class="titular"><h1>{{.Curso.Nombre}}</h1>{{if .Alumnos}}<a class="boton suave" href="/profe/curso/{{.Curso.ID}}/resumen">Qué les cuesta</a>{{end}}</div>
 {{with .Nuevas}}<section class="credenciales"><h2>Usuarios y claves</h2>
 <p class="bajada">Imprimí esta hoja ahora: las claves no se vuelven a mostrar. Si alguien la pierde, le das una nueva desde la lista.</p>
 <p><button type="button" class="imprimir">Imprimir para recortar</button></p>
 <ul>{{range .}}<li><b>{{.Nombre}}</b><span>Usuario <code>{{.Usuario}}</code></span><span>Clave <code>{{.Clave}}</code></span></li>{{end}}</ul></section>{{end}}
 <section class="no-imprimir"><h2>Alumnos</h2>
-{{if .Alumnos}}<table><thead><tr><th>Nombre</th><th>Usuario</th><th></th></tr></thead><tbody>{{$c := .Curso.ID}}{{range .Alumnos}}<tr><td>{{.Nombre}}</td><td><code>{{.Usuario}}</code></td>
+{{if .Alumnos}}<table><thead><tr><th>Nombre</th><th>Usuario</th><th></th></tr></thead><tbody>{{$c := .Curso.ID}}{{range .Alumnos}}<tr><td><a href="/profe/curso/{{$c}}/alumno/{{.ID}}">{{.Nombre}}</a></td><td><code>{{.Usuario}}</code></td>
 <td class="der"><form method="post" action="/profe/curso/{{$c}}/clave"><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Clave nueva</button></form>
 <form method="post" action="/profe/curso/{{$c}}/quitar" data-confirmar="¿Quitar a {{.Nombre}}? No va a poder entrar. Sus entregas quedan guardadas."><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Quitar</button></form></td></tr>{{end}}</tbody></table>
 <form method="post" action="/profe/curso/{{$c}}/clave" data-confirmar="¿Dar claves nuevas a todo el curso? Las anteriores dejan de servir."><input type="hidden" name="todos" value="1"><button class="suave">Claves nuevas para todo el curso</button></form>
@@ -194,4 +194,37 @@
 <h1>{{.Ejercicio.Titulo}}</h1><p class="bajada">Lo marcado tiene la misma estructura en los dos.</p>
 <div class="dos"><section><h2>{{.AlumnoA.Nombre}}</h2><p class="nota">Entregó a las {{horaSeg .A.Hora}}</p>{{template "codigo" .LadoA}}</section>
 <section><h2>{{.AlumnoB.Nombre}}</h2><p class="nota">Entregó a las {{horaSeg .B.Hora}}</p>{{template "codigo" .LadoB}}</section></div>
+{{template "pie"}}{{end}}
+
+{{define "barra"}}<svg class="medida" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="fondo" width="100" height="10"/><rect width="{{.Por}}" height="10"/><path d="M{{.Limite}} 0V10" vector-effect="non-scaling-stroke"/></svg>{{end}}
+
+{{define "resumen"}}{{template "cabeza" dict "Titulo" (printf "Qué les cuesta a %s" .Curso.Nombre) "Clase" "ancha" "Yo" .Yo}}
+<p class="migas"><a href="/profe/curso/{{.Curso.ID}}">{{.Curso.Nombre}}</a></p>
+<h1>Qué les cuesta</h1>
+{{if .Temas}}<p class="bajada">Sale de la mejor entrega de cada uno en tus tareas de este curso. Un tema le cuesta a quien junta menos del {{.Limite}} % de los puntos. Los exámenes cuentan cuando terminan.</p>
+<ol class="temas">{{$l := .Limite}}{{$c := .Curso.ID}}{{range .Temas}}<li>
+  <div class="tema"><b>{{.Nombre}}</b><span>{{if .Les}}{{if eq (len .Les) 1}}Le cuesta a 1{{else}}Les cuesta a {{len .Les}}{{end}} de {{.Cuantos}}{{else if eq .Cuantos 1}}Le va bien al único que lo hizo{{else}}Les va bien a los {{.Cuantos}}{{end}}</span>
+  <span class="valor">{{template "barra" dict "Por" .Nivel.Por "Limite" $l}}<b title="Promedio del curso en {{.Nombre}}">{{.Nivel.Por}} %</b></span></div>
+  {{if or .Les .Fallas}}<details><summary>Ver a quiénes y en qué</summary>
+  {{with .Les}}<p>{{range $i, $a := .}}{{if $i}}; {{end}}<a href="/profe/curso/{{$c}}/alumno/{{.ID}}">{{.Nombre}}</a> <span class="nota">{{.Por}} %</span>{{end}}</p>{{end}}
+  {{with .Fallas}}<p>Lo que más falla:</p><ul>{{range .}}<li>{{.Caso}} <span class="nota">{{.Cuantos}} alumnos, en {{.Ejercicio}}</span></li>{{end}}</ul>{{end}}</details>{{end}}</li>{{end}}</ol>
+<h2>Alumno por alumno</h2>
+<div class="rollo"><table class="tablero niveles"><thead><tr><th>Alumno</th><th class="n">Todo</th>{{range .Temas}}<th class="n">{{.Nombre}}</th>{{end}}</tr></thead>
+<tbody>{{range .Filas}}<tr><th scope="row"><a href="/profe/curso/{{$c}}/alumno/{{.Alumno.ID}}">{{.Alumno.Nombre}}</a></th>{{template "nivel" .General}}{{range .Niveles}}{{template "nivel" .}}{{end}}</tr>{{end}}</tbody></table></div>
+<p class="nota">En porcentaje de los puntos. Lo marcado es menos del {{.Limite}} %, y lo vacío es que todavía no entregó nada de ese tema.</p>
+{{else}}<p class="bajada">Todavía no hay entregas corregidas en tus tareas de este curso. Las de un examen aparecen cuando termina.</p>{{end}}
+{{template "pie"}}{{end}}
+
+{{define "nivel"}}<td class="n">{{if .Hay}}{{if .Cuesta}}<mark>{{.Por}}</mark>{{else}}{{.Por}}{{end}}{{end}}</td>{{end}}
+
+{{define "resumen-alumno"}}{{template "cabeza" dict "Titulo" .Alumno.Nombre "Clase" "" "Yo" .Yo}}
+<p class="migas"><a href="/profe/curso/{{.Curso.ID}}/resumen">Qué les cuesta a {{.Curso.Nombre}}</a></p>
+<h1>{{.Alumno.Nombre}}</h1>
+{{if .Temas}}<p class="bajada">Junta el {{.General.Por}} % de los puntos.{{with .Cuesta}} Le cuesta: {{.}}.{{end}}{{with .Bien}} Le va muy bien en: {{.}}.{{end}}</p>
+{{with .Errores}}<h2>Errores que repite</h2><ul class="avisos">{{range .}}<li>{{.Dice}} <span class="nota">en {{.Cuantos}} ejercicios</span></li>{{end}}</ul>{{end}}
+<h2>Por tema</h2>
+<ol class="temas">{{$l := .Limite}}{{$u := .Alumno.ID}}{{range .Temas}}<li>
+  <div class="tema"><b>{{.Nombre}}</b><span>{{if .Nivel.Cuesta}}Le cuesta{{end}}</span><span class="valor">{{template "barra" dict "Por" .Nivel.Por "Limite" $l}}<b>{{.Nivel.Por}} %</b></span></div>
+  <ul>{{range .Intentos}}<li><a href="/profe/tarea/{{.Tarea.ID}}/alumno/{{$u}}">{{.Ejercicio.Titulo}}</a> <span class="nota">{{if .Falta}}no lo entregó{{else}}{{.Por}} %{{end}}, en {{.Tarea.Titulo}}</span></li>{{end}}</ul></li>{{end}}</ol>
+{{else}}<p class="bajada">Todavía no tiene entregas corregidas en tus tareas.</p>{{end}}
 {{template "pie"}}{{end}}
