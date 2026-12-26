@@ -64,7 +64,8 @@ const (
 type campo struct {
 	clase    clase
 	fijo     any
-	de       int // unaCuenta: de qué campo
+	de       int  // unaCuenta: de qué campo
+	columnas bool // unaCuenta: cuenta las columnas de una matriz, y no las filas
 	entero   bool
 	min, max float64
 	sinCero  bool
@@ -469,11 +470,13 @@ func (f *forma) relacionar(filas [][]any) {
 		_, numero := numeroDato(filas[0][i])
 		for d := 1; d < len(f.campos) && numero; d++ { // primero los que tiene más cerca, hacia atrás
 			for _, j := range []int{i - d, i + d} {
-				if j < 0 || j >= len(f.campos) || c.clase == unaCuenta || !esLista(f.campos[j]) && f.campos[j].clase != unTexto {
+				if j < 0 || j >= len(f.campos) || c.clase == unaCuenta || !esLista(f.campos[j]) && f.campos[j].clase != unTexto && f.campos[j].clase != unaMatriz {
 					continue
 				}
 				if siempre(func(v []any) bool { n, _ := numeroDato(v[i]); return int(n) == largoDe(v[j]) }) {
 					c.clase, c.de = unaCuenta, j
+				} else if f.campos[j].clase == unaMatriz && siempre(func(v []any) bool { n, _ := numeroDato(v[i]); return int(n) == largoDe(v[j].([]any)[0]) }) {
+					c.clase, c.de, c.columnas = unaCuenta, j, true
 				}
 			}
 		}

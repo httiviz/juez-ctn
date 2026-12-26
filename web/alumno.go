@@ -398,13 +398,22 @@ func (s *Servidor) informe(u *Usuario, t *Tarea, e *Entrega) *Informe {
 	for _, a := range r.Errores {
 		lineas = append(lineas, strconv.Itoa(a.Linea))
 	}
+	conLinea := false
 	for i, c := range r.Casos {
 		if c.Oculto && !u.Profe {
 			if t.Reservada() {
 				inf.Tapados++
 				continue
 			}
-			c = sinDatos(c, i+1)
+			// La línea sale de lo que escribió el programa, que la puede inventar para contar cómo es
+			// el dato. Se muestra una sola por entrega, y si existe: alcanza para encontrar el error.
+			fija := c.Fija
+			if c = sinDatos(c, i+1); c.Linea > 0 && !fija {
+				if conLinea || c.Linea > strings.Count(e.Codigo, "\n")+1 {
+					c.Linea = 0
+				}
+				conLinea = conLinea || c.Linea > 0
+			}
 		}
 		inf.Total++
 		if c.Paso {

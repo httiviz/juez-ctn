@@ -414,6 +414,9 @@ func (g *inventor) cerrar(a []any, porque string) dato {
 	for i, c := range g.f.campos {
 		if c.clase == unaCuenta {
 			a[i] = int64(largoDe(a[c.de]))
+			if c.columnas {
+				a[i] = int64(largoDe(a[c.de].([]any)[0]))
+			}
 		}
 	}
 	return dato{a, porque}

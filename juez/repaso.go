@@ -40,6 +40,8 @@ type molde struct {
 	control Control
 	numeros int  // cuántos números finales
 	frases  bool // elegir entre los mensajes de los casos
+	texto   bool // un texto que cambia siempre, después de un mismo rótulo
+	rotulo  string
 }
 
 // repasador guarda lo que ya contestó la solución de un ejercicio, para no volver a preguntarle.
@@ -205,9 +207,34 @@ func (r *repasador) aprenderSalida(m *maestro) error {
 		r.moldes = append(r.moldes, molde{frases: true})
 	}
 	if len(r.moldes) == 0 {
+		if mo, ok := aprenderTexto(casos, dialogos); ok {
+			r.moldes = append(r.moldes, mo)
+		}
+	}
+	if len(r.moldes) == 0 {
 		return fmt.Errorf("%w: no se pueden leer los resultados de la solución", errSinRepaso)
 	}
 	return nil
+}
+
+// aprenderTexto reconoce una solución que muestra «Invertida: aloh», con un texto distinto cada vez.
+func aprenderTexto(casos []*Caso, ds []dialogo) (mo molde, ok bool) {
+	mo.texto = true
+	for i, c := range casos {
+		if len(c.Exactos) != 1 || len(c.Textos)+len(c.Prohibidos) > 0 {
+			return mo, false
+		}
+		hallado := false
+		for _, l := range strings.Split(ds[i].final(), "\n") {
+			if antes, fin := strings.CutSuffix(l, c.Exactos[0]); fin && (i == 0 && antes != "" || antes == mo.rotulo) && !hallado {
+				mo.rotulo, hallado = antes, true
+			}
+		}
+		if !hallado {
+			return mo, false
+		}
+	}
+	return mo, len(casos) > 1 && strings.TrimSpace(mo.rotulo) != ""
 }
 
 func mismoTipo(a, b any) bool { return fmt.Sprintf("%T", a) == fmt.Sprintf("%T", b) }
@@ -265,7 +292,7 @@ func (mo molde) leer(d dialogo) (Control, bool) {
 			}
 			v := []string{}
 			for _, x := range renglones[i+1:] {
-				if x = strings.TrimSpace(x); x == "" || strings.Contains(x, ":") {
+				if x = strings.TrimSpace(reVineta.ReplaceAllString(x, "")); x == "" || strings.Contains(x, ":") {
 					break
 				}
 				v = append(v, x)
@@ -329,7 +356,7 @@ func (r *repasador) resolver(m *maestro, f *forma, d dato) (*Caso, error) {
 				c.Entrada += numero(x) + "\n"
 			}
 		}
-		c.Texto = "escribiendo " + strings.Trim(Mostrar(datos), "[]")
+		c.Texto, c.Datos = "escribiendo "+strings.Trim(Mostrar(datos), "[]"), datos
 	} else {
 		fn := r.e.funcion(f.funcion)
 		c.Args = d.args
@@ -410,6 +437,15 @@ func (r *repasador) anotarSalida(c *Caso, d dialogo) *Caso {
 				return nil
 			}
 			c.Numeros = ns[len(ns)-mo.numeros:]
+		case mo.texto:
+			for _, l := range strings.Split(d.final(), "\n") {
+				if resto, ok := strings.CutPrefix(l, mo.rotulo); ok && strings.TrimSpace(resto) != "" {
+					c.Exactos = []string{resto}
+				}
+			}
+			if c.Exactos == nil {
+				return nil
+			}
 		case mo.frases:
 			var son []*Caso
 			for _, x := range r.frases {
