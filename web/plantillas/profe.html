@@ -201,19 +201,19 @@
 {{define "resumen"}}{{template "cabeza" dict "Titulo" (printf "Qué les cuesta a %s" .Curso.Nombre) "Clase" "ancha" "Yo" .Yo}}
 <p class="migas"><a href="/profe/curso/{{.Curso.ID}}">{{.Curso.Nombre}}</a></p>
 <h1>Qué les cuesta</h1>
-{{if .Temas}}<p class="bajada">Sale de la mejor entrega de cada uno en tus tareas de este curso. Un tema le cuesta a quien junta menos del {{.Limite}} % de los puntos. Los exámenes cuentan cuando terminan.</p>
-<ol class="temas">{{$l := .Limite}}{{$c := .Curso.ID}}{{range .Temas}}<li>
-  <div class="tema"><b>{{.Nombre}}</b><span>{{if .Les}}{{if eq (len .Les) 1}}Le cuesta a 1{{else}}Les cuesta a {{len .Les}}{{end}} de {{.Cuantos}}{{else if eq .Cuantos 1}}Le va bien al único que lo hizo{{else}}Les va bien a los {{.Cuantos}}{{end}}</span>
-  <span class="valor">{{template "barra" dict "Por" .Nivel.Por "Limite" $l}}<b title="Promedio del curso en {{.Nombre}}">{{.Nivel.Por}} %</b></span></div>
-  {{if or .Les .Fallas}}<details><summary>Ver a quiénes y en qué</summary>
+{{if .Temas}}<p class="bajada">Sale de la mejor entrega de cada uno en tus tareas de este curso. Un tema le cuesta a quien junta menos del {{.Limite}} % de los puntos, que es la raya de cada barra. Los exámenes cuentan cuando terminan. Tocá un tema para ver a quiénes y en qué.</p>
+<ol class="temas">{{$l := .Limite}}{{$c := .Curso.ID}}{{range .Temas}}<li>{{if or .Les .Fallas}}<details><summary>{{template "tema-curso" dict "T" . "Limite" $l}}</summary>
   {{with .Les}}<p>{{range $i, $a := .}}{{if $i}}; {{end}}<a href="/profe/curso/{{$c}}/alumno/{{.ID}}">{{.Nombre}}</a> <span class="nota">{{.Por}} %</span>{{end}}</p>{{end}}
-  {{with .Fallas}}<p>Lo que más falla:</p><ul>{{range .}}<li>{{.Caso}} <span class="nota">{{.Cuantos}} alumnos, en {{.Ejercicio}}</span></li>{{end}}</ul>{{end}}</details>{{end}}</li>{{end}}</ol>
+  {{with .Fallas}}<p>Lo que más falla:</p><ul>{{range .}}<li>{{.Caso}} <span class="nota">{{.Cuantos}} alumnos, en {{.Ejercicio}}</span></li>{{end}}</ul>{{end}}</details>{{else}}{{template "tema-curso" dict "T" . "Limite" $l}}{{end}}</li>{{end}}</ol>
 <h2>Alumno por alumno</h2>
 <div class="rollo"><table class="tablero niveles"><thead><tr><th>Alumno</th><th class="n">Todo</th>{{range .Temas}}<th class="n">{{.Nombre}}</th>{{end}}</tr></thead>
 <tbody>{{range .Filas}}<tr><th scope="row"><a href="/profe/curso/{{$c}}/alumno/{{.Alumno.ID}}">{{.Alumno.Nombre}}</a></th>{{template "nivel" .General}}{{range .Niveles}}{{template "nivel" .}}{{end}}</tr>{{end}}</tbody></table></div>
 <p class="nota">En porcentaje de los puntos. Lo marcado es menos del {{.Limite}} %, y lo vacío es que todavía no entregó nada de ese tema.</p>
 {{else}}<p class="bajada">Todavía no hay entregas corregidas en tus tareas de este curso. Las de un examen aparecen cuando termina.</p>{{end}}
 {{template "pie"}}{{end}}
+
+{{define "tema-curso"}}{{with .T}}<div class="tema"><b>{{.Nombre}}</b><span>{{if .Les}}{{if eq (len .Les) 1}}Le cuesta a 1{{else}}Les cuesta a {{len .Les}}{{end}} de {{.Cuantos}}{{else if eq .Cuantos 1}}Le va bien al único que lo hizo{{else}}Les va bien a los {{.Cuantos}}{{end}}</span>
+  <span class="valor">{{template "barra" dict "Por" .Nivel.Por "Limite" $.Limite}}<b title="Promedio del curso en {{.Nombre}}">{{.Nivel.Por}} %</b></span></div>{{end}}{{end}}
 
 {{define "nivel"}}<td class="n">{{if .Hay}}{{if .Cuesta}}<mark>{{.Por}}</mark>{{else}}{{.Por}}{{end}}{{end}}</td>{{end}}
 

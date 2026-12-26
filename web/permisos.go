@@ -121,9 +121,9 @@ func (s *Servidor) cambiarSocios(que string) manejador {
 		}
 		tabla := tablasSocios[que]
 		if x := buscar(c.Otros, "sumar"); x != nil && c.Mando {
-			err = s.cambiar(u, donde, fmt.Sprintf("Sumó a %s a %s", x.Nombre, nombre), "INSERT INTO "+tabla[0]+" VALUES (?,?,0)", n, x.ID)
+			err = s.cambiar(u, donde, strings.Replace(fmt.Sprintf("Sumó a %s a %s", x.Nombre, nombre), " a el curso ", " al curso ", 1), "INSERT INTO "+tabla[0]+" VALUES (?,?,0)", n, x.ID)
 		} else if x := buscar(c.Socios, "sacar"); x != nil && !x.Dueno && (c.Mando || x.ID == u.ID) {
-			err = s.cambiar(u, donde, fmt.Sprintf("Sacó a %s de %s", x.Nombre, nombre), "DELETE FROM "+tabla[0]+" WHERE "+tabla[1]+" = ? AND profe_id = ?", n, x.ID)
+			err = s.cambiar(u, donde, strings.Replace(fmt.Sprintf("Sacó a %s de %s", x.Nombre, nombre), " de el curso ", " del curso ", 1), "DELETE FROM "+tabla[0]+" WHERE "+tabla[1]+" = ? AND profe_id = ?", n, x.ID)
 			if x.ID == u.ID {
 				volver = "/"
 			}

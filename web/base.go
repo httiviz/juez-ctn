@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -98,6 +99,15 @@ type Base struct {
 
 // Abrir abre o crea la base de datos.
 func Abrir(ruta string) (*Base, error) {
+	// Tiene claves cifradas y notas: la lee solo quien enciende el juez. SQLite les pone el mismo permiso a sus archivos auxiliares.
+	f, err := os.OpenFile(ruta, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	err = errors.Join(f.Chmod(0o600), f.Close())
+	if err != nil {
+		return nil, err
+	}
 	q := url.Values{"_pragma": {"journal_mode(WAL)", "synchronous(FULL)", "foreign_keys(1)", "busy_timeout(5000)"}}
 	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: ruta}).EscapedPath()+"?"+q.Encode())
 	if err != nil {

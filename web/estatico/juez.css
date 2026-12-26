@@ -171,7 +171,13 @@ summary { cursor: pointer; font-weight: 700; }
 .medida .fondo { fill: var(--tiza); }
 .medida path { stroke: var(--marron); stroke-width: 2px; }
 .temas ul { margin: .4rem 0 0; padding-left: 1.2rem; }
-.temas details { margin-top: .5rem; }
+.temas > li > ul { list-style: none; padding-left: 1.5rem; }
+.temas > li > .tema, .temas > li > details > :not(summary) { margin-left: 1.5rem; }
+.temas summary { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; font-weight: 400; list-style: none; }
+.temas summary::-webkit-details-marker { display: none; }
+.temas summary::before { content: ""; width: .55rem; height: .55rem; border: solid var(--marron); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.temas [open] > summary::before { transform: rotate(45deg) translateY(-.15rem); }
+.temas summary:hover .tema > b { text-decoration: underline; }
 .temas details p { margin: .4rem 0 0; }
 .niveles thead th { white-space: normal; max-width: 7rem; }
 .niveles td.n, .niveles thead .n { padding-right: 1.1rem; }

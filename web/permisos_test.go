@@ -103,7 +103,7 @@ func TestCadaProfeLoSuyo(t *testing.T) {
 	raul.quiere(200, "POST", fmt.Sprintf("/profe/tarea/1/alumno/%d", ana), url.Values{"puntos": {"9"}, "comentario": {"Muy bien"}})
 	raul.quiere(200, "POST", fmt.Sprintf("/profe/tarea/1/alumno/%d", ana), url.Values{"puntos": {"9"}, "comentario": {"Muy bien"}}) // sin cambios, no se anota
 	s := raul.quiere(200, "GET", fmt.Sprintf("/profe/tarea/1/alumno/%d", ana), nil)
-	if !strings.Contains(s, "2 cambios") || !strings.Contains(s, "<b>Vera, Sara</b>") || !strings.Contains(s, "de la del juez a 8,25") || !strings.Contains(s, "de 8,25 a 9. Cambió el comentario") {
+	if !strings.Contains(s, "2 cambios") || !strings.Contains(s, "<b>Vera, Sara</b>") || !strings.Contains(s, "Puso 8,25 en lugar de la nota del juez") || !strings.Contains(s, "de 8,25 a 9. Cambió el comentario") {
 		t.Error("no quedó escrito quién cambió la nota")
 	}
 	if s := raul.quiere(200, "GET", "/profe/registro", nil); !strings.Contains(s, "Sumó a Vera, Sara a la tarea T examen") || !strings.Contains(s, "de 8,25 a 9") {

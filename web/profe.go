@@ -819,8 +819,8 @@ func (s *Servidor) ponerNota(w http.ResponseWriter, r *http.Request, u *Usuario)
 			return err
 		}
 		var hizo []string
-		if x, y := dePuntos(antes.Puntos), dePuntos(nueva.Puntos); x != y {
-			hizo = append(hizo, fmt.Sprintf("Cambió la nota de %s a %s", x, y))
+		if x := cambioDeNota(antes.Puntos, nueva.Puntos); x != "" {
+			hizo = append(hizo, x)
 		}
 		if antes.Comentario != nueva.Comentario {
 			hizo = append(hizo, fmt.Sprintf("Cambió el comentario a «%s»", nueva.Comentario))

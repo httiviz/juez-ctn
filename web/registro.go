@@ -62,9 +62,19 @@ func (s *Servidor) historia(tarea, alumno int64) ([]apunte, error) {
 	return filas(s.base, (*apunte).campos, verRegistro+"WHERE r.tarea_id = ? AND r.alumno_id = ? ORDER BY r.id DESC", tarea, alumno)
 }
 
-func dePuntos(p *float64) string {
-	if p == nil {
-		return "la del juez"
+// cambioDeNota cuenta en palabras qué pasó con una nota; vacía, vale la que sugiere el juez.
+func cambioDeNota(antes, ahora *float64) string {
+	switch {
+	case antes == nil && ahora == nil || antes != nil && ahora != nil && *antes == *ahora:
+		return ""
+	case antes == nil:
+		return "Puso " + dePuntos(ahora) + " en lugar de la nota del juez"
+	case ahora == nil:
+		return "Sacó el " + dePuntos(antes) + " y volvió a la nota del juez"
 	}
+	return "Cambió la nota de " + dePuntos(antes) + " a " + dePuntos(ahora)
+}
+
+func dePuntos(p *float64) string {
 	return strings.Replace(strconv.FormatFloat(*p, 'f', -1, 64), ".", ",", 1)
 }
