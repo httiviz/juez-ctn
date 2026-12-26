@@ -36,23 +36,34 @@
 
 {{define "ejercicio"}}{{template "cabeza" dict "Titulo" (or .E.Titulo "Ejercicio nuevo") "Clase" "ancha" "Yo" .Yo}}
 <h1>{{or .E.Titulo "Ejercicio nuevo"}}</h1>
-{{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
 {{if .Guardado}}<p class="{{if .E.Comprobado}}exito{{else}}alerta{{end}}" role="status">Guardado. {{if .E.Comprobado}}Tu solución pasa todos los casos.{{else if .Informe}}Tu solución no pasa todos los casos: revisá cuál de los dos está mal antes de usarlo.{{else}}Falta tu solución: sin ella no se sabe si los casos están bien escritos, y el juez no puede inventar datos nuevos.{{end}}</p>{{end}}
 {{if .SinLimites}}<p class="nota">El juez va a inventar datos parecidos a tus casos. Si tu enunciado pone límites, agregá entre los casos un renglón como <code>datos: largo 1..50, números 0..100</code>.</p>{{end}}
 <form method="post" action="/profe/ejercicio/{{or .E.ID "nuevo"}}" class="dos">
+  <button class="saltar" tabindex="-1" aria-hidden="true">Guardar</button>{{/* el que usa la tecla Enter */}}
   <div class="pila">
+    {{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
     <label>Título <input name="titulo" value="{{.E.Titulo}}" required maxlength="120"></label>
     <label>Grupo, para encontrarlo después <input name="grupo" value="{{.E.Grupo}}" maxlength="120" placeholder="Examen de junio"></label>
     <label>Enunciado <textarea name="enunciado" rows="9">{{.E.Enunciado}}</textarea></label>
-    <fieldset><legend>Se puede entregar en</legend>
+    <label>Tu solución <textarea class="codigo" name="solucion" rows="14">
+{{.E.Solucion}}</textarea></label>
+    <fieldset class="fila"><legend>Tu solución está en</legend>
+      <label><input type="radio" name="solucion_lenguaje" value="c"{{if ne .E.SolucionLenguaje "python"}} checked{{end}}> C</label>
+      <label><input type="radio" name="solucion_lenguaje" value="python"{{if eq .E.SolucionLenguaje "python"}} checked{{end}}> Python</label></fieldset>
+    <fieldset class="fila"><legend>Los alumnos pueden entregar en</legend>
       <label><input type="checkbox" name="lenguajes" value="c"{{if tiene .E.Lenguajes "c"}} checked{{end}}> C</label>
       <label><input type="checkbox" name="lenguajes" value="python"{{if tiene .E.Lenguajes "python"}} checked{{end}}> Python</label>
       <label><input type="checkbox" name="lenguajes" value="respuesta"{{if tiene .E.Lenguajes "respuesta"}} checked{{end}}> Respuesta escrita, sin programa</label></fieldset>
-    <label>Funciones que llama el juez, una por renglón <textarea class="codigo" name="funciones" rows="3" placeholder="int contarVocales(char texto[])">{{.E.Funciones}}</textarea></label>
-    <p class="nota">Si lo dejás vacío, el juez corre el programa entero y mira lo que imprime.</p>
   </div>
-  <div class="pila">
-    <label>Casos, uno por renglón <textarea class="codigo" name="casos" rows="9" required placeholder='"Hola mundo" => 4&#10;* "" => 0'>{{.E.Casos}}</textarea></label>
+  <div class="pila" id="casos">
+    <div class="proponer"><button class="suave" formaction="/profe/ejercicio/{{or .E.ID "nuevo"}}/proponer#casos" formnovalidate data-espera="Probando tu solución…">Proponer casos con mi solución</button>
+    <p class="nota">El juez prueba tu solución con muchos datos y elige los casos que más se distinguen. Lo que ya escribiste queda.</p></div>
+    {{with .Motivo}}<p class="alerta" role="alert">{{.}}</p>{{end}}
+    {{with .Propuesta}}<div class="exito" role="status"><p><b>{{if eq .Nuevos 1}}Hay un caso nuevo{{else}}Hay {{.Nuevos}} casos nuevos{{end}}, y todavía no se guardó nada.</b> Los resultados salen de tu programa: si tiene un error, los casos también. Mirá que cada uno sea lo que pide tu enunciado.</p>{{with .Avisos}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+    <label>Funciones que llama el juez, una por renglón <textarea class="codigo" name="funciones" rows="{{if .E.Funciones}}3{{else}}2{{end}}" placeholder="int contarVocales(char texto[])">{{.E.Funciones}}</textarea></label>
+    <p class="nota">Si lo dejás vacío, el juez corre el programa entero y mira lo que imprime.</p>
+    <label>Casos, uno por renglón <textarea class="codigo" name="casos" rows="{{.Alto}}" required placeholder='"Hola mundo" => 4&#10;* "" => 0'>{{.E.Casos}}</textarea></label>
+    {{with .Leidos}}<details{{if $.Propuesta}} open{{end}}><summary>Cómo se leen</summary>{{template "ejemplos" dict "Casos" . "Interpretado" $.Interpretado "Cada" 0 "Todos" true}}</details>{{end}}
     <details><summary>Cómo se escriben los casos</summary>
       <dl class="guia">
         <dt><code>"Hola" =&gt; 2</code></dt><dd>Con el texto Hola, la función devuelve 2.</dd>
@@ -72,16 +83,12 @@
         <dt><code>"a" =&gt; "distintas", no "iguales"</code></dt><dd>Palabras que tienen que estar y que no. Con igual "HOLA" respeta mayúsculas.</dd>
         <dt><code>usa: strcmp</code></dt><dd>El código tiene que usar esa función. También sirven usa: no gets, usa: procedimiento y usa: 3 funciones.</dd>
         <dt><code>datos: largo 0..99, números 1..100</code></dt><dd>Los límites de tu enunciado. Con tu solución, el juez inventa datos nuevos dentro de esos límites y compara. También vale cantidad 1..50.</dd>
+        <dt><code>* vale 3: "" =&gt; 0</code></dt><dd>Ese caso vale como tres comunes. Sirve para que pese más lo difícil. Para el repaso con datos nuevos se escribe vale 3: repaso, y con vale 0: repaso se corre pero no suma.</dd>
         <dt><code>modo: estricto</code></dt><dd>No acepta conio.h, windows.h ni fflush(stdin), que solo andan en Windows.</dd>
         <dt><code>controla: fugas</code></dt><dd>Hay que liberar con free toda la memoria pedida.</dd>
         <dt><code>5 =&gt; 8 // el caso del límite</code></dt><dd>Lo que va después de // se le muestra al que falla ese caso, aunque sea oculto.</dd>
       </dl></details>
-    <label>Tu solución <textarea class="codigo" name="solucion" rows="12">
-{{.E.Solucion}}</textarea></label>
-    <fieldset><legend>Tu solución está en</legend>
-      <label><input type="radio" name="solucion_lenguaje" value="c"{{if ne .E.SolucionLenguaje "python"}} checked{{end}}> C</label>
-      <label><input type="radio" name="solucion_lenguaje" value="python"{{if eq .E.SolucionLenguaje "python"}} checked{{end}}> Python</label></fieldset>
-    <button>Guardar y comprobar</button>
+    <button data-espera="Comprobando…">Guardar y comprobar</button>
   </div>
 </form>
 {{with .Informe}}{{template "informe" dict "Informe" .}}{{end}}

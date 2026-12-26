@@ -29,6 +29,9 @@ type Resultado struct {
 	SinProbar []int `json:"sin_probar,omitempty"`
 	Pasados   int   `json:"pasados"`
 	Total     int   `json:"total"`
+	// Lo que valen los casos que pasó, y todos juntos. En los resultados de antes no está.
+	Gano float64 `json:"gano,omitempty"`
+	Peso float64 `json:"peso,omitempty"`
 
 	ficha *ficha
 }
@@ -46,6 +49,7 @@ type ResultadoCaso struct {
 	Pasos    []Paso  `json:"pasos,omitempty"`  // la pantalla del programa
 	Avisos   []Aviso `json:"avisos,omitempty"`
 	Repaso   bool    `json:"repaso,omitempty"` // datos inventados por el juez
+	Peso     float64 `json:"peso,omitempty"`   // cuánto vale al lado de los demás
 	Milisegs int64   `json:"ms"`
 
 	cpu int64
@@ -76,7 +80,12 @@ func Corregir(e *Ejercicio, ent Entrega) (r *Resultado, err error) {
 			r, err = nil, fmt.Errorf("error del juez: %v", x)
 		}
 	}()
-	r = &Resultado{Total: e.Total()}
+	r = &Resultado{Total: e.Total(), Peso: e.Peso()}
+	defer func() {
+		if r != nil {
+			r.pesar(e)
+		}
+	}()
 	if !slices.Contains(e.Lenguajes, ent.Lenguaje) {
 		r.Errores = []Aviso{{Texto: "este ejercicio no acepta entregas en " + ent.Lenguaje}}
 		return r, nil
@@ -182,6 +191,35 @@ func Corregir(e *Ejercicio, ent Entrega) (r *Resultado, err error) {
 	return r, nil
 }
 
+// pesar anota lo que vale cada caso y suma los que pasaron.
+func (r *Resultado) pesar(e *Ejercicio) {
+	for i := range r.Casos {
+		c := &r.Casos[i]
+		if c.Peso = e.PesoRepaso; i < len(e.Casos) {
+			c.Peso = e.Casos[i].Peso
+		}
+		if c.Paso {
+			r.Gano += c.Peso
+		}
+	}
+}
+
+// Parte es qué parte del puntaje se ganó, de 0 a 1.
+func (r *Resultado) Parte() float64 { return Parte(r.Gano, r.Peso, r.Pasados, r.Total) }
+
+// Parte usa lo que vale cada caso, y si no está anotado los cuenta a todos iguales.
+func Parte(gano, peso float64, pasados, total int) float64 {
+	switch {
+	case total == 0:
+		return 0
+	case pasados == total: // que un redondeo no le saque nada a quien pasó todo
+		return 1
+	case peso > 0:
+		return gano / peso
+	}
+	return float64(pasados) / float64(total)
+}
+
 // abrirCon abre un contenedor y deja listos los programas de la entrega. Una falla sola puede ser
 // de la máquina, así que se prueba en otro: si vuelve a cortarse al compilar, es por el código.
 func abrirCon(e *Ejercicio, ent Entrega, r *Resultado) (*caja, map[string]comando, error) {
@@ -199,7 +237,7 @@ func abrirCon(e *Ejercicio, ent Entrega, r *Resultado) (*caja, map[string]comand
 			time.Sleep(300 * time.Millisecond)
 			continue
 		}
-		*r = Resultado{Total: r.Total}
+		*r = Resultado{Total: r.Total, Peso: r.Peso}
 		comandos, err := preparar(b, e, ent, r)
 		if err == nil {
 			return b, comandos, nil

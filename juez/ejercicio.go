@@ -77,6 +77,8 @@ type Caso struct {
 	Exige string // lo que pide la consigna sobre el código: strcmp, 3 funciones, procedimiento
 	Nota  string // qué prueba este caso, para explicárselo al alumno
 
+	Peso float64 // cuánto vale al lado de los demás: 1, si el profe no puso otra cosa
+
 	cpu int64 // en el repaso, lo que tardó la solución del profe
 }
 
@@ -102,6 +104,7 @@ type Ejercicio struct {
 	Errores     []ErrorTipico
 	Limites     Limites
 	Solucion    Entrega // la del profe: hace falta para el repaso
+	PesoRepaso  float64 // cuánto vale el repaso: 1, si el profe no puso otra cosa
 	clave       string  // los casos como se escribieron, para reconocer el ejercicio
 }
 
@@ -160,7 +163,7 @@ func SepararFuente(texto string) (Fuente, error) {
 
 // Interpretar revisa la fuente y arma el ejercicio. Los errores están escritos para el profe.
 func (f Fuente) Interpretar() (*Ejercicio, error) {
-	e := &Ejercicio{Titulo: strings.TrimSpace(f.Titulo), Enunciado: strings.TrimSpace(f.Enunciado)}
+	e := &Ejercicio{Titulo: strings.TrimSpace(f.Titulo), Enunciado: strings.TrimSpace(f.Enunciado), PesoRepaso: 1}
 	if e.Titulo == "" {
 		return nil, errors.New("falta el título")
 	}
@@ -210,6 +213,14 @@ func (f Fuente) Interpretar() (*Ejercicio, error) {
 			if err := e.configurar(m[1], m[2]); err != nil {
 				return nil, fmt.Errorf("caso de la línea %d: %w", i+1, err)
 			}
+			continue
+		}
+		if vale, resto := separarPeso(linea); vale != "" && strings.TrimSpace(resto) == "repaso" {
+			peso, err := leerPeso(vale, 0)
+			if err != nil {
+				return nil, fmt.Errorf("caso de la línea %d: %w", i+1, err)
+			}
+			e.PesoRepaso = peso
 			continue
 		}
 		c, err := e.leerCaso(linea)
@@ -420,12 +431,37 @@ var (
 	reNotaFin = regexp.MustCompile(`^//\s*(.*)$`)
 
 	reEsStruct  = regexp.MustCompile(`^(?:typedef\s+)?struct\b[^()]*\{`)
+	reVale      = regexp.MustCompile(`^(\*?)\s*vale\s+([\d.,]+)\s*:\s*`)
 	reDirectiva = regexp.MustCompile(`^(modo|controla):\s*(.*)$`)
 	reArchivo   = regexp.MustCompile(`^\w[\w.-]{0,40}$`)
 )
 
+// separarPeso aparta el «vale 3:» del comienzo de un renglón. El asterisco puede ir antes o después.
+func separarPeso(linea string) (vale, resto string) {
+	m := reVale.FindStringSubmatch(linea)
+	if m == nil {
+		return "", linea
+	}
+	return m[2], m[1] + linea[len(m[0]):]
+}
+
+func leerPeso(s string, minimo float64) (float64, error) {
+	n, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+	if err != nil || n < minimo || n > 100 {
+		return 0, fmt.Errorf("no entiendo cuánto vale: se escribe «vale 3: …», con un número hasta 100")
+	}
+	return n, nil
+}
+
 func (e *Ejercicio) leerCaso(linea string) (Caso, error) {
-	var c Caso
+	c := Caso{Peso: 1}
+	vale, linea := separarPeso(linea)
+	if vale != "" {
+		var err error
+		if c.Peso, err = leerPeso(vale, 0.01); err != nil {
+			return c, err
+		}
+	}
 	if strings.HasPrefix(linea, "*") {
 		c.Oculto = true
 		linea = strings.TrimSpace(linea[1:])

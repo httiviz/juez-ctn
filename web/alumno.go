@@ -70,10 +70,10 @@ func (s *Servidor) mejores(tarea, usuario int64) (map[[2]int64]*Entrega, error) 
 }
 
 func puntos(e *Ejercicio, en *Entrega) float64 {
-	if en == nil || en.Total == 0 {
+	if en == nil {
 		return 0
 	}
-	return e.Puntos * float64(en.Pasados) / float64(en.Total)
+	return e.Puntos * en.Parte()
 }
 
 type renglonTarea struct {
@@ -149,7 +149,7 @@ func (s *Servidor) verTarea(w http.ResponseWriter, r *http.Request, u *Usuario) 
 			case t.Reservada():
 				x.Dice = "Entregado"
 			default:
-				x.Dice = fmt.Sprintf("%d de %d casos", en.Pasados, en.Total)
+				x.Dice = fmt.Sprintf("%d de %d casos", en.Pasados, en.Total) // los puntos van al lado
 			}
 			suma, total = suma+x.Puntos, total+e.Puntos
 			rs = append(rs, x)
@@ -212,10 +212,11 @@ func (s *Servidor) trabajar(w http.ResponseWriter, r *http.Request, u *Usuario) 
 		return err
 	}
 	var visibles []juez.Caso
-	ocultos := 0
+	ocultos, pesoOculto := 0, 0.0
 	for _, c := range ej.Casos {
 		if c.Oculto {
 			ocultos++
+			pesoOculto += c.Peso
 		} else {
 			visibles = append(visibles, c)
 		}
@@ -236,6 +237,12 @@ func (s *Servidor) trabajar(w http.ResponseWriter, r *http.Request, u *Usuario) 
 	}
 	datos["Visibles"], datos["Exige"], datos["Interpretado"] = ejemplos, exige, ej
 	datos["Respuesta"] = ej.Lenguajes[0] == "respuesta"
+	if ej.Desparejo() {
+		if ej.Repasa() {
+			pesoOculto += ej.PesoRepaso
+		}
+		datos["Cada"], datos["PesoOculto"] = e.Puntos/ej.Peso(), pesoOculto
+	}
 	if ultima != nil {
 		datos["Informe"] = s.informe(u, t, ultima)
 	}
@@ -375,6 +382,10 @@ type Informe struct {
 	Tapados  int // ocultos cuyo resultado se guarda hasta que se publiquen las notas
 	Lineas   string
 	ConTodos bool
+	// Solo si algún caso vale más que otro.
+	Desparejo bool
+	Cada      float64 // cuántos puntos de la tarea da cada unidad de peso; 0 fuera de una tarea
+	Gano, De  float64 // puntos
 	// Para el profe: líneas que ninguna prueba hizo correr.
 	SinProbar []int
 }
@@ -398,22 +409,13 @@ func (s *Servidor) informe(u *Usuario, t *Tarea, e *Entrega) *Informe {
 	for _, a := range r.Errores {
 		lineas = append(lineas, strconv.Itoa(a.Linea))
 	}
-	conLinea := false
 	for i, c := range r.Casos {
 		if c.Oculto && !u.Profe {
 			if t.Reservada() {
 				inf.Tapados++
 				continue
 			}
-			// La línea sale de lo que escribió el programa, que la puede inventar para contar cómo es
-			// el dato. Se muestra una sola por entrega, y si existe: alcanza para encontrar el error.
-			fija := c.Fija
-			if c = sinDatos(c, i+1); c.Linea > 0 && !fija {
-				if conLinea || c.Linea > strings.Count(e.Codigo, "\n")+1 {
-					c.Linea = 0
-				}
-				conLinea = conLinea || c.Linea > 0
-			}
+			c = sinDatos(c, i+1)
 		}
 		inf.Total++
 		if c.Paso {
@@ -428,19 +430,28 @@ func (s *Servidor) informe(u *Usuario, t *Tarea, e *Entrega) *Informe {
 		inf.Total = r.Total
 	}
 	inf.Lineas = strings.Join(lineas, ",")
+	inf.Desparejo = r.Peso > 0 && slices.ContainsFunc(r.Casos, func(c juez.ResultadoCaso) bool { return c.Peso != r.Casos[0].Peso })
+	if inf.Desparejo && t.ID > 0 {
+		s.base.db.QueryRow("SELECT puntos FROM tarea_ejercicios WHERE tarea_id = ? AND ejercicio_id = ?", t.ID, e.EjercicioID).Scan(&inf.De)
+		inf.Cada, inf.Gano = inf.De/r.Peso, inf.De*r.Parte()
+	}
 	return inf
 }
 
 // sinDatos deja de un caso oculto lo que ayuda a corregirse sin mostrar los datos ni la respuesta.
 func sinDatos(c juez.ResultadoCaso, n int) juez.ResultadoCaso {
-	r := juez.ResultadoCaso{Texto: fmt.Sprintf("Caso oculto %d", n), Oculto: true, Paso: c.Paso}
+	r := juez.ResultadoCaso{Texto: fmt.Sprintf("Caso oculto %d", n), Oculto: true, Paso: c.Paso, Peso: c.Peso}
 	if c.Repaso {
 		r.Texto = "Repaso con datos nuevos"
 	}
 	if c.Paso {
 		return r
 	}
-	r.Nota, r.Linea, r.Detalle = c.Nota, c.Linea, c.SinDatos()
+	// La línea donde se cortó sale de lo que escribió el programa, que la puede inventar para contar
+	// cómo es el dato: solo se muestra la que puso el juez.
+	if r.Nota, r.Detalle = c.Nota, c.SinDatos(); c.Fija {
+		r.Linea = c.Linea
+	}
 	return r
 }
 

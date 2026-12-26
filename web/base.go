@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -46,7 +47,8 @@ CREATE TABLE IF NOT EXISTS entregas (
   tarea_id INTEGER NOT NULL REFERENCES tareas(id) ON DELETE CASCADE, ejercicio_id INTEGER NOT NULL,
   lenguaje TEXT NOT NULL, codigo TEXT NOT NULL, hora INTEGER NOT NULL, automatica INTEGER NOT NULL DEFAULT 0,
   estado TEXT NOT NULL DEFAULT 'cola' CHECK (estado IN ('cola','lista','falla')), intentos INTEGER NOT NULL DEFAULT 0,
-  resultado TEXT NOT NULL DEFAULT '', pasados INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0);
+  resultado TEXT NOT NULL DEFAULT '', pasados INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
+  gano REAL NOT NULL DEFAULT 0, peso REAL NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS entregas_por_tarea ON entregas (tarea_id, ejercicio_id, usuario_id);
 CREATE INDEX IF NOT EXISTS entregas_en_cola ON entregas (id) WHERE estado = 'cola';
 CREATE TABLE IF NOT EXISTS notas (
@@ -57,6 +59,13 @@ CREATE TABLE IF NOT EXISTS eventos (
   tarea_id INTEGER NOT NULL REFERENCES tareas(id) ON DELETE CASCADE, tipo TEXT NOT NULL, dato TEXT NOT NULL DEFAULT '', hora INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS eventos_por_tarea ON eventos (tarea_id, usuario_id);
 `
+
+// columnasNuevas son las que les faltan a las bases creadas con una versión anterior.
+var columnasNuevas = []string{
+	"ejercicios ADD COLUMN grupo TEXT NOT NULL DEFAULT ''",
+	"entregas ADD COLUMN gano REAL NOT NULL DEFAULT 0",
+	"entregas ADD COLUMN peso REAL NOT NULL DEFAULT 0",
+}
 
 type Base struct{ db *sql.DB }
 
@@ -72,9 +81,10 @@ func Abrir(ruta string) (*Base, error) {
 	if _, err := db.Exec(esquema); err != nil {
 		return nil, fmt.Errorf("base %s: %w", ruta, err)
 	}
-	// Las bases creadas antes de que hubiera grupos no tienen la columna.
-	if _, err := db.Exec("ALTER TABLE ejercicios ADD COLUMN grupo TEXT NOT NULL DEFAULT ''"); err != nil && !strings.Contains(err.Error(), "duplicate column") {
-		return nil, fmt.Errorf("base %s: %w", ruta, err)
+	for _, c := range columnasNuevas {
+		if _, err := db.Exec("ALTER TABLE " + c); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return nil, fmt.Errorf("base %s: %w", ruta, err)
+		}
 	}
 	return &Base{db}, nil
 }
@@ -296,13 +306,15 @@ type Entrega struct {
 	Crudo       string
 	Pasados     int
 	Total       int
+	Gano        float64 // lo que valen los casos que pasó
+	Peso        float64 // lo que valen todos; 0 en las entregas de antes
 }
 
 func (e *Entrega) campos() []any {
-	return []any{&e.ID, &e.UsuarioID, &e.TareaID, &e.EjercicioID, &e.Lenguaje, &e.Codigo, &e.Hora, &e.Automatica, &e.Estado, &e.Crudo, &e.Pasados, &e.Total}
+	return []any{&e.ID, &e.UsuarioID, &e.TareaID, &e.EjercicioID, &e.Lenguaje, &e.Codigo, &e.Hora, &e.Automatica, &e.Estado, &e.Crudo, &e.Pasados, &e.Total, &e.Gano, &e.Peso}
 }
 
-const verEntregas = `SELECT id, usuario_id, tarea_id, ejercicio_id, lenguaje, codigo, hora, automatica, estado, resultado, pasados, total FROM entregas `
+const verEntregas = `SELECT id, usuario_id, tarea_id, ejercicio_id, lenguaje, codigo, hora, automatica, estado, resultado, pasados, total, gano, peso FROM entregas `
 
 func (e *Entrega) Resultado() *juez.Resultado {
 	if e.Crudo == "" {
@@ -315,7 +327,15 @@ func (e *Entrega) Resultado() *juez.Resultado {
 	return &r
 }
 
-// mejor dice si e supera a la otra: más casos bien, y a igualdad la primera.
+// Parte es qué parte del puntaje ganó, de 0 a 1.
+func (e *Entrega) Parte() float64 { return juez.Parte(e.Gano, e.Peso, e.Pasados, e.Total) }
+
+// Desparejo dice si contar casos no alcanza para saber el puntaje: algunos valen más que otros.
+func (e *Entrega) Desparejo() bool {
+	return math.Abs(e.Parte()-juez.Parte(0, 0, e.Pasados, e.Total)) > 1e-6
+}
+
+// mejor dice si e supera a la otra: más puntaje, y a igualdad la primera.
 func (e *Entrega) mejor(otra *Entrega) bool {
 	if otra == nil {
 		return true
@@ -323,7 +343,7 @@ func (e *Entrega) mejor(otra *Entrega) bool {
 	if e.Estado != otra.Estado {
 		return e.Estado == "lista"
 	}
-	return e.Pasados > otra.Pasados
+	return e.Parte() > otra.Parte()+1e-9
 }
 
 type Borrador struct {

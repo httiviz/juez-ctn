@@ -145,6 +145,20 @@ func (e *Ejercicio) Repasa() bool {
 // Total es la cantidad de casos con la que se cuenta: el repaso vale como uno más.
 func (e *Ejercicio) Total() int { return len(e.Casos) + btoi(e.Repasa()) }
 
+// Peso es lo que valen todos los casos juntos.
+func (e *Ejercicio) Peso() float64 {
+	n := e.PesoRepaso * float64(btoi(e.Repasa()))
+	for _, c := range e.Casos {
+		n += c.Peso
+	}
+	return n
+}
+
+// Desparejo dice si algún caso vale más que otro.
+func (e *Ejercicio) Desparejo() bool {
+	return e.Repasa() && e.PesoRepaso != e.Casos[0].Peso || slices.ContainsFunc(e.Casos, func(c Caso) bool { return c.Peso != e.Casos[0].Peso })
+}
+
 func (e *Ejercicio) formaDe(nombre string) (*forma, error) {
 	f := &forma{funcion: nombre}
 	var filas [][]any

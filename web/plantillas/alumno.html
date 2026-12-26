@@ -39,12 +39,10 @@
     {{with .Funciones}}<p>{{if gt (len .) 1}}El juez llama a estas funciones{{else}}El juez llama a esta función{{end}}. No cambies el nombre ni los parámetros:</p>
     <pre class="firma">{{range .}}{{.Firma}}
 {{end}}</pre>{{end}}
-    {{with .Exige}}<h2>La consigna pide</h2><ul class="exige">{{range .}}<li>{{if .Nota}}{{.Texto}}: {{.Nota}}{{else}}{{.Texto}}{{end}}</li>{{end}}</ul>{{end}}
+    {{with .Exige}}<h2>La consigna pide</h2><ul class="exige">{{range .}}<li>{{if .Nota}}{{.Texto}}: {{.Nota}}{{else}}{{.Texto}}{{end}}{{if $.Cada}} <span class="nota">vale {{valor .Peso $.Cada}}</span>{{end}}</li>{{end}}</ul>{{end}}
     {{with .Visibles}}<h2>Casos de ejemplo</h2>
-    <ul class="ejemplos">{{range .}}<li><code>{{.Texto}}</code>
-      {{if .Funcion}}<span>{{if ne .Devuelve nil}}devuelve <code>{{mostrar .Devuelve}}</code>{{end}}{{$c := .}}{{range $k, $v := .Modifica}} {{$k}} queda <code>{{$.Interpretado.MostrarModifica $c $k}}</code>{{end}}</span>
-      {{else}}<dl>{{range .Esperado}}<div><dt>{{.Nombre}}</dt><dd>{{.Espera}}</dd></div>{{end}}</dl>{{end}}</li>{{end}}</ul>{{end}}
-    {{if and .Ocultos (not .Respuesta)}}<p class="nota">Además hay {{.Ocultos}} {{if eq .Ocultos 1}}caso oculto{{else}}casos ocultos{{end}}{{if .Tarea.Reservada}}. Su resultado se ve cuando se publiquen las notas{{end}}.</p>{{end}}
+    {{template "ejemplos" dict "Casos" . "Interpretado" $.Interpretado "Cada" (or $.Cada 0)}}{{end}}
+    {{if and .Ocultos (not .Respuesta)}}<p class="nota">Además hay {{.Ocultos}} {{if eq .Ocultos 1}}caso oculto{{else}}casos ocultos{{end}}{{if .Cada}}, que en total valen {{valor .PesoOculto .Cada}}{{end}}{{if .Tarea.Reservada}}. Su resultado se ve cuando se publiquen las notas{{end}}.</p>{{end}}
   </section>
   <section class="hoja">
     <div class="tapa">
@@ -63,6 +61,10 @@
 </div>
 {{template "pie"}}{{end}}
 
+{{define "ejemplos"}}<ul class="ejemplos">{{range $c := .Casos}}{{if not .Exige}}<li><code>{{.Texto}}</code>{{if $.Cada}} <em class="nota">vale {{valor .Peso $.Cada}}</em>{{else if and $.Todos (ne .Peso 1.0)}} <em class="nota">vale {{valor .Peso 0}}</em>{{end}}{{if and $.Todos .Oculto}} <em class="nota">oculto</em>{{end}}
+      {{if .Funcion}}<span>{{if ne .Devuelve nil}}devuelve <code>{{mostrar .Devuelve}}</code>{{end}}{{range $k, $v := .Modifica}} {{$k}} queda <code>{{$.Interpretado.MostrarModifica $c $k}}</code>{{end}}</span>{{end}}
+      {{with .Esperado}}<dl>{{range .}}<div><dt>{{.Nombre}}</dt><dd>{{.Espera}}</dd></div>{{end}}</dl>{{end}}</li>{{end}}{{end}}</ul>{{end}}
+
 {{define "aviso"}}<li>{{if .A.Linea}}<p class="linea"><b>Línea {{.A.Linea}}</b>{{with renglon .Codigo .A.Linea}} <code>{{.}}</code>{{end}}</p>{{end}}<p>{{.A.Texto}}</p>{{with .A.Ayuda}}<p class="ayuda">{{.}}</p>{{end}}</li>{{end}}
 
 {{define "informe"}}{{with .Informe}}<div class="informe" data-id="{{.Entrega.ID}}" data-estado="{{.Entrega.Estado}}" data-lineas="{{.Lineas}}">
@@ -73,10 +75,10 @@
   <p class="nota">Empezá por el primero: muchas veces, al arreglarlo, desaparecen los demás.</p>
   <ol class="fallas">{{range .Errores}}{{template "aviso" dict "A" . "Codigo" $codigo}}{{end}}</ol>
 {{else}}{{$codigo := .Entrega.Codigo}}
-  <p class="veredicto {{if eq .Pasados .Total}}bien{{if not .Tapados}} todo{{end}}{{else}}mal{{end}}">{{template "tira" .Tira}} {{if and (eq .Pasados .Total) (not .Tapados)}}Pasó todos los casos{{else}}Pasó {{.Pasados}} de {{.Total}}{{if .Tapados}} casos de ejemplo{{else}} casos{{end}}{{end}}</p>
+  <p class="veredicto {{if eq .Pasados .Total}}bien{{if not .Tapados}} todo{{end}}{{else}}mal{{end}}">{{template "tira" .Tira}} {{if and (eq .Pasados .Total) (not .Tapados)}}Pasó todos los casos{{else}}Pasó {{.Pasados}} de {{.Total}}{{if .Tapados}} casos de ejemplo{{else}} casos{{end}}{{end}}{{if and .Cada (not .Tapados)}}: {{num .Gano}} de {{num .De}} puntos{{end}}</p>
   {{if .Tapados}}<p class="nota">Los {{.Tapados}} casos ocultos ya se corrieron. Su resultado se ve cuando se publiquen las notas.</p>{{end}}
   <ol class="casos">{{range .Casos}}<li class="{{if .Paso}}si{{else}}no{{end}}"><i class="{{if .Paso}}si{{else}}no{{end}}" aria-hidden="true"></i>
-    <div><p><code>{{.Texto}}</code> <span class="dice">{{if .Paso}}bien{{else}}{{.Detalle}}{{end}}</span>{{if and .Oculto $.Informe.ConTodos}} <span class="nota">oculto</span>{{end}}</p>
+    <div><p><code>{{.Texto}}</code> <span class="dice">{{if .Paso}}bien{{else}}{{.Detalle}}{{end}}</span>{{if and .Oculto $.Informe.ConTodos}} <span class="nota">oculto</span>{{end}}{{if $.Informe.Desparejo}} <span class="nota">vale {{valor .Peso $.Informe.Cada}}</span>{{end}}</p>
     {{if not .Paso}}
     {{with .Linea}}<p class="linea"><b>Línea {{.}}</b>{{with renglon $codigo .}} <code>{{.}}</code>{{end}}</p>{{end}}
     {{with .Puntos}}<div class="rollo"><table class="puntos"><thead><tr><th>Resultado</th><th>Esperaba</th><th>Mostraste</th></tr></thead><tbody>{{range .}}<tr class="{{if .Paso}}si{{else}}no{{end}}"><th scope="row">{{.Nombre}}</th><td>{{.Espera}}</td><td>{{if .Paso}}bien{{else}}{{or .Dio "no está"}}{{end}}</td></tr>{{if .Pista}}<tr class="porque"><td colspan="3">{{.Pista}}</td></tr>{{end}}{{end}}</tbody></table></div>{{end}}

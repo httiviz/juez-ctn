@@ -154,3 +154,21 @@ func TestNoSePuedeProponer(t *testing.T) {
 		}
 	}
 }
+
+func TestLeerEnunciado(t *testing.T) {
+	t.Parallel()
+	for enunciado, quiero := range map[string]proponente{
+		"Leer dos números de 1 a 50 y mostrar el mayor.":                             {dicho: &rango{1, 50}},
+		"Las notas van del 1 al 5.":                                                  {dicho: &rango{1, 5}},
+		"Un entero entre -20 y 20, y un texto de hasta 30 letras.":                   {dicho: &rango{-20, 20}, largoDicho: 30},
+		"La cantidad de alumnos está entre 1 y 40. Las edades van desde 0 hasta 99.": {dicho: &rango{0, 99}, cantidadDicha: 40},
+		"Una palabra de 1 a 15 letras.":                                              {largoDicho: 15},
+		"El examen es de 8 a 10.":                                                    {},
+	} {
+		x := proponente{f: Fuente{Enunciado: enunciado}}
+		x.leerEnunciado()
+		if (x.dicho == nil) != (quiero.dicho == nil) || x.dicho != nil && *x.dicho != *quiero.dicho || x.largoDicho != quiero.largoDicho || x.cantidadDicha != quiero.cantidadDicha {
+			t.Errorf("%q: números %v, largo %d, cantidad %d", enunciado, x.dicho, x.largoDicho, x.cantidadDicha)
+		}
+	}
+}

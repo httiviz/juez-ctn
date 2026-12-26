@@ -567,3 +567,59 @@ func TestHuerfanos(t *testing.T) {
 		t.Error("borró el de un proceso que sigue vivo")
 	}
 }
+
+func TestPuntosPorCaso(t *testing.T) {
+	t.Parallel()
+	const mitad = "#include <stdio.h>\nint main() { int n; scanf(\"%d\", &n); printf(\"%d\\n\", n > 5 ? n * 2 : 0); }"
+	leer := func(casos string) *Ejercicio {
+		t.Helper()
+		e, err := Fuente{Titulo: "t", Lenguajes: "c", Casos: casos}.Interpretar()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	for _, x := range []struct {
+		casos string
+		pesos []float64
+		parte float64 // de una entrega que solo anda con números grandes
+	}{
+		{"7 => 14\n3 => 6", []float64{1, 1}, .5},
+		{"7 => 14\nvale 3: 3 => 6", []float64{1, 3}, .25},
+		{"* vale 1,5: 7 => 14\nvale 0.5: * 3 => 6 // el chico", []float64{1.5, .5}, .75},
+		{"vale 2: usa: scanf\n7 => 14\nvale 5: 3 => 6", []float64{2, 1, 5}, .375},
+	} {
+		e := leer(x.casos)
+		for i, c := range e.Casos {
+			if c.Peso != x.pesos[i] || c.Oculto != strings.Contains(strings.Split(x.casos, "\n")[i], "*") {
+				t.Errorf("%q: el caso %d vale %v y oculto %v", x.casos, i, c.Peso, c.Oculto)
+			}
+		}
+		if e.Desparejo() != (x.pesos[0] != x.pesos[1]) {
+			t.Errorf("%q: Desparejo da %v", x.casos, e.Desparejo())
+		}
+		if HayImagen() {
+			if r := corregir(t, e, "c", mitad); r.Parte() != x.parte {
+				t.Errorf("%q: gana %v y tenía que ser %v%s", x.casos, r.Parte(), x.parte, ver(r))
+			}
+		}
+	}
+	// El repaso vale como uno más, salvo que el profe diga otra cosa.
+	const bien = "#include <stdio.h>\nint main() { int n; scanf(\"%d\", &n); printf(\"%d\\n\", n * 2); }"
+	for vale, peso := range map[string]float64{"": 4, "vale 3: repaso\n": 6, "vale 0: repaso\n": 3} {
+		e := leer(vale + "vale 2: 7 => 14\n3 => 6\ndatos: números 1..50")
+		e.Solucion = Entrega{"c", bien}
+		if !e.Repasa() || e.Peso() != peso || e.Total() != 3 {
+			t.Errorf("%q: repasa %v, vale %v en %d casos", vale, e.Repasa(), e.Peso(), e.Total())
+		}
+	}
+	for _, mal := range []string{"vale 0: 3 => 6", "vale 101: 3 => 6", "vale ,: 3 => 6", "vale 1.2.3: 3 => 6", "vale -1: 3 => 6", "vale 3: repaso"} {
+		if _, err := (Fuente{Titulo: "t", Casos: mal}).Interpretar(); err == nil {
+			t.Errorf("aceptó %q", mal)
+		}
+	}
+	// Un redondeo no puede dejar en 9,9 a quien pasó todo, y las entregas viejas se cuentan como antes.
+	if Parte(.1+.2, .3, 2, 2) != 1 || Parte(0, 0, 3, 4) != .75 || Parte(0, 0, 0, 0) != 0 {
+		t.Error("Parte no da lo que tiene que dar")
+	}
+}

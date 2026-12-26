@@ -149,10 +149,11 @@ func (x *proponente) ejercicio(casos string) (*Ejercicio, error) {
 func separarCasos(s string) (reglas, casos []string) {
 	for _, l := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
 		l = strings.TrimSpace(l)
-		sin := strings.TrimSpace(strings.TrimPrefix(l, "*"))
+		_, sin := separarPeso(l)
+		sin = strings.TrimSpace(strings.TrimPrefix(sin, "*"))
 		switch {
 		case l == "":
-		case l[0] == '#' || strings.HasPrefix(l, "datos:") || reDirectiva.MatchString(l) || strings.HasPrefix(sin, "usa:"):
+		case l[0] == '#' || strings.HasPrefix(l, "datos:") || reDirectiva.MatchString(l) || strings.HasPrefix(sin, "usa:") || sin == "repaso":
 			reglas = append(reglas, l)
 		default:
 			casos = append(casos, l)

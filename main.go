@@ -238,7 +238,11 @@ func corregir(archivo string, entregas []string) error {
 				sangrar("Este caso prueba: " + c.Nota)
 			}
 		}
-		fmt.Printf("  Resultado: %d de %d\n", r.Pasados, r.Total)
+		fmt.Printf("  Resultado: %d de %d", r.Pasados, r.Total)
+		if e.Desparejo() {
+			fmt.Printf(", %.0f %% del puntaje", 100*r.Parte())
+		}
+		fmt.Println()
 	}
 	return nil
 }

@@ -129,7 +129,7 @@ func (c *cola) corregir(e *Entrega) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.base.hacer("UPDATE entregas SET estado='lista', resultado=?, pasados=?, total=? WHERE id=?", string(b), r.Pasados, r.Total, e.ID)
+	_, err = c.base.hacer("UPDATE entregas SET estado='lista', resultado=?, pasados=?, total=?, gano=?, peso=? WHERE id=?", string(b), r.Pasados, r.Total, r.Gano, r.Peso, e.ID)
 	return err
 }
 

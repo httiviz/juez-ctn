@@ -19,7 +19,9 @@ var (
 	reHastaLetras   = regexp.MustCompile(`(?i)(?:hasta|m[aá]ximo|como mucho|no m[aá]s)(?:\s+de)?\s+(\d+)\s+(?:caracteres|letras)`)
 	reHastaCantidad = regexp.MustCompile(`(?i)(?:hasta|m[aá]ximo|como mucho|no m[aá]s)(?:\s+de)?\s+(\d+)\s+(?:n[uú]meros|elementos|datos|valores|notas|alumnos|posiciones)`)
 	reVineta        = regexp.MustCompile(`(?m)^([ \t]*)\d+[ \t]*[).][ \t]+`) // «1) Ana»
-	reEntre         = regexp.MustCompile(`(?i)([^.\n]{0,60})\bentre\s+(-?\d+)\s+y\s+(-?\d+)`)
+	// «entre 1 y 50», «de 1 a 50 letras»
+	reEntre  = regexp.MustCompile(`(?i)([^.\n]{0,60}?)\b(entre|del?|desde)\s+(?:el\s+)?(-?\d+)\s+(?:y|al?|hasta)\s+(?:el\s+)?(-?\d+)\b([^.,\n]{0,20})`)
+	reSeMide = regexp.MustCompile(` (?:numeros?|valor(?:es)?|enteros?|notas?|edad(?:es)?|datos?|puntajes?|precios?|digitos?|sueldos?|temperaturas?) `)
 )
 
 func (x *proponente) leerEnunciado() {
@@ -30,15 +32,15 @@ func (x *proponente) leerEnunciado() {
 		x.cantidadDicha, _ = strconv.Atoi(m[1])
 	}
 	for _, m := range reEntre.FindAllStringSubmatch(x.f.Enunciado, -1) {
-		a, _ := strconv.ParseFloat(m[2], 64)
-		b, _ := strconv.ParseFloat(m[3], 64)
-		switch antes := llano(m[1]); {
+		a, _ := strconv.ParseFloat(m[3], 64)
+		b, _ := strconv.ParseFloat(m[4], 64)
+		switch cerca := llano(m[1]) + llano(m[5]); {
 		case a >= b:
-		case reCantidad.MatchString(antes) || strings.Contains(antes, " elementos "):
+		case reCantidad.MatchString(cerca) || strings.Contains(cerca, " elementos "):
 			x.cantidadDicha = int(b)
-		case strings.Contains(antes, " caracteres ") || strings.Contains(antes, " letras ") || strings.Contains(antes, " largo "):
+		case strings.Contains(cerca, " caracteres ") || strings.Contains(cerca, " letras ") || strings.Contains(cerca, " largo "):
 			x.largoDicho = int(b)
-		case x.dicho == nil:
+		case x.dicho == nil && (strings.EqualFold(m[2], "entre") || reSeMide.MatchString(cerca)):
 			x.dicho = &rango{a, b}
 		}
 	}

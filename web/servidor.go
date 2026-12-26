@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"path"
 	"strconv"
@@ -32,6 +33,8 @@ type Servidor struct {
 	paginas  *template.Template
 	muestras []muestra
 
+	proponiendo sync.Mutex
+
 	mu     sync.Mutex
 	vistos map[[2]int64]visto // última señal de cada alumno en cada examen
 }
@@ -51,6 +54,7 @@ func Nuevo(b *Base) (*Servidor, error) {
 		"fecha":   fecha,
 		"campo":   func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02T15:04") },
 		"num":     num,
+		"valor":   valor,
 		"mostrar": juez.Mostrar,
 		"mas":     func(a, b int) int { return a + b },
 		"lineas":  func(t string) []string { return strings.Split(strings.TrimSpace(t), "\n") },
@@ -118,6 +122,22 @@ func num(f float64) string {
 	return strings.Replace(strconv.FormatFloat(float64(int(f*10+0.5))/10, 'f', -1, 64), ".", ",", 1)
 }
 
+// valor dice cuánto vale un caso: en puntos dentro de una tarea, y si no comparado con los demás.
+func valor(peso, cada float64) string {
+	n := peso
+	if cada > 0 {
+		n *= cada
+	}
+	t := strings.Replace(strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64), ".", ",", 1)
+	switch {
+	case cada == 0:
+		return t
+	case t == "1":
+		return "1 punto"
+	}
+	return t + " puntos"
+}
+
 var meses = strings.Fields("ene feb mar abr may jun jul ago set oct nov dic")
 
 func fecha(ms int64) string {
@@ -180,6 +200,7 @@ func (s *Servidor) Manejador() http.Handler {
 	m.HandleFunc("GET /profe/ejercicios", s.con(true, s.ejercicios))
 	m.HandleFunc("GET /profe/ejercicio/{e}", s.con(true, s.editarEjercicio))
 	m.HandleFunc("POST /profe/ejercicio/{e}", s.con(true, s.guardarEjercicio))
+	m.HandleFunc("POST /profe/ejercicio/{e}/proponer", s.con(true, s.proponerCasos))
 	m.HandleFunc("GET /profe/nueva", s.con(true, s.nuevaTarea))
 	m.HandleFunc("POST /profe/nueva", s.con(true, s.crearTarea))
 	m.HandleFunc("GET /profe/tarea/{t}", s.con(true, s.tablero))

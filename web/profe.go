@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -162,18 +163,55 @@ func (s *Servidor) editarEjercicio(w http.ResponseWriter, r *http.Request, u *Us
 			return noExiste
 		}
 	}
-	return s.pagina(w, "ejercicio", u, map[string]any{"E": e})
+	return s.editor(w, u, map[string]any{"E": e})
 }
 
-func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+// editor muestra el ejercicio como está en datos, guardado o no.
+func (s *Servidor) editor(w http.ResponseWriter, u *Usuario, datos map[string]any) error {
+	e := datos["E"].(*Ejercicio)
+	datos["Alto"] = min(24, max(9, strings.Count(e.Casos, "\n")+2))
+	if ej, err := e.Fuente.Interpretar(); err == nil {
+		datos["Leidos"], datos["Interpretado"] = ej.Casos, ej
+	}
+	return s.pagina(w, "ejercicio", u, datos)
+}
+
+// ejercicioEscrito arma el ejercicio con lo que hay en el formulario.
+func ejercicioEscrito(r *http.Request) *Ejercicio {
 	e := &Ejercicio{ID: id(r, "e"), Solucion: strings.ReplaceAll(r.FormValue("solucion"), "\r\n", "\n"), SolucionLenguaje: r.FormValue("solucion_lenguaje")}
 	e.Titulo, e.Grupo, e.Enunciado = texto(r, "titulo", 120), texto(r, "grupo", 120), texto(r, "enunciado", 8000)
 	e.Lenguajes, e.Funciones, e.Casos = strings.Join(r.Form["lenguajes"], ", "), texto(r, "funciones", 2000), texto(r, "casos", 20000)
+	return e
+}
+
+// proponerCasos completa el formulario con casos sacados de la solución. No guarda nada: los
+// resultados salen de un programa, y si están bien lo sabe el profe.
+func (s *Servidor) proponerCasos(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	if !s.proponiendo.TryLock() { // prueba la solución muchas veces: de a una, para no frenar la cola
+		return falla{http.StatusTooManyRequests, "El juez está proponiendo casos para otro profe. Volvé atrás y probá de nuevo en unos segundos: no se perdió lo que escribiste."}
+	}
+	defer s.proponiendo.Unlock()
+	e := ejercicioEscrito(r)
+	datos := map[string]any{"E": e}
+	p, err := juez.Proponer(e.Fuente, juez.Entrega{Lenguaje: e.SolucionLenguaje, Codigo: e.Solucion})
+	var motivo juez.Motivo
+	if errors.As(err, &motivo) {
+		datos["Motivo"] = motivo.Error()
+	} else if err != nil {
+		return err
+	} else {
+		e.Funciones, e.Casos, datos["Propuesta"] = p.Funciones, p.Casos, p
+	}
+	return s.editor(w, u, datos)
+}
+
+func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	e := ejercicioEscrito(r)
 	datos := map[string]any{"E": e}
 	ej, err := e.Interpretar()
 	if err != nil {
 		datos["Error"] = "No se guardó: " + err.Error() + "."
-		return s.pagina(w, "ejercicio", u, datos)
+		return s.editor(w, u, datos)
 	}
 	if ej.Lenguajes[0] == "respuesta" {
 		e.SolucionLenguaje = "respuesta"
@@ -187,7 +225,7 @@ func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *U
 		e.Comprobado = res.Compila && res.Pasados == res.Total
 		datos["SinLimites"] = e.Comprobado && ej.Repasa() && ej.Limites == juez.Limites{}
 		inf := &Informe{Entrega: &Entrega{Estado: "lista", Codigo: e.Solucion}, ConTodos: true, Compila: res.Compila, Errores: res.Errores, Avisos: res.Avisos,
-			Casos: res.Casos, Pasados: res.Pasados, Total: res.Total, SinProbar: res.SinProbar}
+			Casos: res.Casos, Pasados: res.Pasados, Total: res.Total, SinProbar: res.SinProbar, Desparejo: ej.Desparejo()}
 		for _, c := range res.Casos {
 			inf.Tira = append(inf.Tira, marca{map[bool]string{true: "si", false: "no"}[c.Paso]})
 		}
@@ -203,7 +241,7 @@ func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *U
 		return err
 	}
 	datos["Guardado"] = true
-	return s.pagina(w, "ejercicio", u, datos)
+	return s.editor(w, u, datos)
 }
 
 // ---- tareas ----
@@ -387,6 +425,9 @@ func (s *Servidor) armarTablero(t *Tarea) ([]filaTablero, []resumenEjercicio, fl
 				c.Dice = "Falló el juez"
 			default:
 				c.Dice = fmt.Sprintf("%d de %d", en.Pasados, en.Total)
+				if en.Desparejo() {
+					c.Dice += ", " + valor(puntos(&e, en), 1)
+				}
 			}
 			if en != nil {
 				f.Entregado = true

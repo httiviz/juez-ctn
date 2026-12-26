@@ -5,8 +5,13 @@ const parte = { headers: { "X-Parte": "1" } };
 // Pide confirmación antes de lo que no se puede deshacer.
 document.addEventListener("submit", (e) => {
   const texto = e.target.dataset.confirmar;
-  if (texto && !confirm(texto)) e.preventDefault();
+  if (texto && !confirm(texto)) { e.preventDefault(); return; }
+  // Lo que tarda unos segundos lo dice, y no se puede tocar dos veces.
+  const boton = e.submitter, espera = boton?.dataset.espera;
+  if (espera) setTimeout(() => { boton.disabled = true; boton.textContent = espera; });
 });
+// Al volver con «atrás», el navegador muestra la página como había quedado.
+addEventListener("pageshow", (e) => { if (e.persisted && $("[data-espera]:disabled")) location.reload(); });
 $(".imprimir")?.addEventListener("click", () => print());
 
 // ---- reloj: usa la hora del servidor, no la de la PC del laboratorio ----
