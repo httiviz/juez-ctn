@@ -40,7 +40,7 @@ type ResultadoCaso struct {
 	Detalle  string  `json:"detalle,omitempty"` // por qué no pasó
 	Pista    string  `json:"pista,omitempty"`   // qué revisar
 	Nota     string  `json:"nota,omitempty"`    // qué prueba este caso
-	Revela   bool    `json:"revela,omitempty"`  // Detalle muestra datos del caso
+	Fija     bool    `json:"fija,omitempty"`    // Detalle no depende de los datos del caso
 	Linea    int     `json:"linea,omitempty"`
 	Puntos   []Punto `json:"puntos,omitempty"` // resultados revisados uno por uno
 	Pasos    []Paso  `json:"pasos,omitempty"`  // la pantalla del programa
@@ -120,9 +120,10 @@ func Corregir(e *Ejercicio, ent Entrega) (r *Resultado, err error) {
 		cmd := comandos[c.Funcion]
 		switch {
 		case c.Exige != "":
+			rc.Fija = true
 			rc.Paso, rc.Detalle = cumple(e, c.Exige, r.ficha, ent.Codigo)
 		case cmd.falta != nil:
-			rc.Detalle, rc.Linea, rc.Pista = cmd.falta.Texto, cmd.falta.Linea, cmd.falta.Ayuda
+			rc.Detalle, rc.Linea, rc.Pista, rc.Fija = cmd.falta.Texto, cmd.falta.Linea, cmd.falta.Ayuda, true
 		case tiempos >= maxTiempos:
 			rc.Detalle = "no se corrió: los anteriores tardaron demasiado"
 		default:
@@ -266,7 +267,7 @@ func prepararPython(b *caja, e *Ejercicio, ent Entrega, r *Resultado) (map[strin
 // vuelta es lo que pasó al correr un programa con unos datos.
 type vuelta struct {
 	falla    *Aviso // por qué no hay resultado para comparar
-	revela   bool   // la falla puede mostrar datos del caso
+	fija     bool   // el mensaje de la falla no depende de los datos
 	seCorto  bool
 	avisos   []Aviso
 	dudoso   bool // hizo cuentas que no entran en su tipo
@@ -348,10 +349,10 @@ func ejecutar(b *caja, e *Ejercicio, c *Caso, lenguaje string, cmd comando) (v v
 			cmd.corrio[x] = true
 		}
 		if res.Codigo == 97 && strings.Contains(textoErr, "JUEZ:") {
+			v.fija = true
 			return falla(Aviso{Texto: "no encontré la función " + c.Funcion})
 		}
 		if a, ok := leerPython(textoErr); ok && res.Codigo != 0 {
-			v.revela = true // una excepción puede llevar adentro lo que recibió la función
 			return falla(a)
 		}
 	} else {
@@ -399,7 +400,7 @@ func correrCaso(b *caja, e *Ejercicio, c *Caso, lenguaje, codigo string, cmd com
 		rc.Pasos = v.d.paraMostrar()
 	}
 	if a := v.falla; a != nil {
-		rc.Detalle, rc.Linea, rc.Pista, rc.Revela = a.Texto, a.Linea, a.Ayuda, v.revela
+		rc.Detalle, rc.Linea, rc.Pista, rc.Fija = a.Texto, a.Linea, a.Ayuda, v.fija
 		return v.seCorto, nil
 	}
 	if f == nil || c.pideSalida() {
@@ -459,7 +460,7 @@ func correrCaso(b *caja, e *Ejercicio, c *Caso, lenguaje, codigo string, cmd com
 		}
 	}
 	rc.Detalle = recortar(strings.Join(mal, "; "), 600)
-	rc.Paso, rc.Revela = len(mal) == 0, true
+	rc.Paso = len(mal) == 0
 	return false, nil
 }
 

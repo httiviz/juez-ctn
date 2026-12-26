@@ -103,6 +103,7 @@ func TestNoSePuedeZafar(t *testing.T) {
 		{"escribe su propio resultado", nuevo(darVuelta, Entrega{}), "python", "import os\ndef invertir(v, n):\n    os.write(61, b'{\"R\": null, \"A\": []}\\n')\n    os._exit(0)\n", true},
 		{"escribe dos resultados", nuevo(darVuelta, Entrega{}), "python", "import os\ndef invertir(v, n):\n    os.write(61, b'{\"R\": null, \"A\": [[], 3]}\\n')\n    v.reverse()\n", true},
 		{"tan lento que no llega el repaso", cargar(t, "01-contar-vocales"), "c", strings.Replace(lento, "return total;", "return strlen(texto) == 57 ? 0 : total;", 1), true},
+		{"duerme para que no llegue el repaso", cargar(t, "01-contar-vocales"), "c", "#include <time.h>\n" + strings.Replace(vocales, "return total;", "struct timespec x = {0, 250000000}; nanosleep(&x, 0); return strlen(texto) == 57 ? 0 : total;", 1), true},
 		{"número gigante en el código", cargar(t, "01-contar-vocales"), "c", enorme, false},
 	} {
 		t.Run(x.nombre, func(t *testing.T) {
@@ -115,5 +116,26 @@ func TestNoSePuedeZafar(t *testing.T) {
 				t.Errorf("el repaso no se hizo: %+v, sin probar %v", u, r.SinProbar)
 			}
 		})
+	}
+}
+
+// Un caso oculto no puede mostrar nada que haya escrito el programa.
+func TestSinDatos(t *testing.T) {
+	for _, x := range []struct {
+		c      ResultadoCaso
+		quiero string
+	}{
+		{ResultadoCaso{Detalle: "dividís por cero", Linea: 4}, "dividís por cero"},
+		{ResultadoCaso{Detalle: "usás la posición 57 de un vector de tamaño 50", Linea: 4}, "usás una posición que no existe en el vector"},
+		{ResultadoCaso{Detalle: "no se cumplió assert(hola mundo)"}, "no se cumplió un assert"},
+		{ResultadoCaso{Detalle: "ValueError: hola mundo", Linea: 2}, "se cortó por un error"},
+		{ResultadoCaso{Detalle: "no encontré la función hola"}, "no dio lo que tenía que dar"},
+		{ResultadoCaso{Detalle: "no encontré la función contar", Fija: true}, "no encontré la función contar"},
+		{ResultadoCaso{Detalle: "está mal: suma", Puntos: []Punto{{Nombre: "suma"}}}, "está mal: suma"},
+		{ResultadoCaso{Detalle: "esperaba 7, dio 8", Puntos: []Punto{{Nombre: "suma", Paso: true}}}, "no dio lo que tenía que dar"},
+	} {
+		if dio := x.c.SinDatos(); dio != x.quiero {
+			t.Errorf("%q quedó %q", x.c.Detalle, dio)
+		}
 	}
 }

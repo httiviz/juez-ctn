@@ -431,14 +431,7 @@ func sinDatos(c juez.ResultadoCaso, n int) juez.ResultadoCaso {
 	if c.Paso {
 		return r
 	}
-	r.Nota, r.Linea, r.Detalle = c.Nota, c.Linea, c.Detalle
-	// Un mensaje con números o comillas puede llevar un dato del caso: «usás la posición 57».
-	if c.Revela || strings.ContainsAny(c.Detalle, "0123456789\"'") && !strings.HasPrefix(c.Detalle, "no encontré la función") {
-		r.Detalle = "no dio lo que tenía que dar"
-		if c.Linea > 0 {
-			r.Detalle = "se cortó por un error"
-		}
-	}
+	r.Nota, r.Linea, r.Detalle = c.Nota, c.Linea, c.SinDatos()
 	return r
 }
 

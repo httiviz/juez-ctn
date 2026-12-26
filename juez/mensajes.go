@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -328,4 +329,64 @@ func recortar(s string, n int) string {
 		return string(r[:n]) + "…"
 	}
 	return s
+}
+
+// Lo que se le puede decir al alumno de un caso oculto. Su programa escribe lo que quiere en la
+// salida de errores: si se mostrara tal cual, podría usarla para copiar ahí los datos del caso.
+// Por eso solo pasan frases que son siempre iguales, y las que llevan un valor lo pierden.
+var frasesFijas = []string{
+	"tardó demasiado y se cortó", "usó demasiada memoria", "imprimió demasiado y se cortó", seComioTodo,
+	"no se corrió: los anteriores tardaron demasiado", "no se corrió: primero tienen que pasar los demás casos",
+	"tarda demasiado: no se llegaron a probar todos los datos", "el programa no mostró nada", "no es exactamente eso",
+	"el programa terminó antes de que la función devolviera su resultado",
+	"pedís memoria con malloc y no la liberás toda", "la función se llama a sí misma sin parar",
+	"un vector es demasiado grande para declararlo adentro de una función", "usás un puntero nulo",
+	"usás una dirección de memoria que no es tuya", "dividís por cero", "el programa se cortó solo, con abort()",
+	"le pasás un tamaño negativo a una función que copia o llena memoria", "copiás un texto sobre sí mismo",
+	"liberás dos veces la misma memoria", "liberás memoria que no corresponde liberar",
+	"usás una posición que no existe en el vector", "usás como posición una variable que no tiene un valor inicial",
+	"malloc no te dio la memoria y usás el puntero igual", "corrés los bits más lugares de los que tiene el número",
+	"usás una variable que no tiene un valor inicial", "guardás algo en un lugar donde no entra",
+	"una función termina sin devolver nada", "escribiste un archivo demasiado grande",
+	"usás una posición que no existe en la lista o el texto", "pedís más datos de los que se escriben", "usás demasiada memoria",
+}
+
+var frasesConValor = [][2]string{
+	{"usás la posición ", "usás una posición que no existe en el vector"},
+	{"declarás un vector de tamaño ", "declarás un vector con un tamaño que no puede ser"},
+	{"no se cumplió assert(", "no se cumplió un assert"},
+	{"mal uso de la memoria (", "mal uso de la memoria"},
+	{"el programa se cortó por una señal", "el programa se cortó por un error"},
+}
+
+func init() {
+	for _, verbo := range []string{"usás", "leés", "escribís"} {
+		for _, que := range []string{" antes del comienzo de un vector o de un texto", " después del final de un vector o de un texto",
+			" memoria que ya liberaste con free", " una variable de una función o de un bloque que ya terminó"} {
+			frasesFijas = append(frasesFijas, verbo+que)
+		}
+	}
+}
+
+// SinDatos dice qué pasó en un caso oculto sin mostrar nada de lo que recibió.
+func (c ResultadoCaso) SinDatos() string {
+	if slices.Contains(frasesFijas, c.Detalle) {
+		return c.Detalle
+	}
+	for _, x := range frasesConValor {
+		if strings.HasPrefix(c.Detalle, x[0]) {
+			return x[1]
+		}
+	}
+	if strings.HasSuffix(c.Detalle, " llegó al final sin hacer return") {
+		return "una función termina sin devolver nada"
+	}
+	// Lo que falta en el código, y «está mal: promedio», que se arma con los nombres que puso el profe.
+	if c.Fija || slices.ContainsFunc(c.Puntos, func(p Punto) bool { return !p.Paso }) {
+		return c.Detalle
+	}
+	if c.Linea > 0 {
+		return "se cortó por un error"
+	}
+	return "no dio lo que tenía que dar"
 }

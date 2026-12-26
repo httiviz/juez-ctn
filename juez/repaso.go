@@ -446,11 +446,17 @@ func (r *repasador) anotarSalida(c *Caso, d dialogo) *Caso {
 }
 
 // Lo que puede gastar una entrega en el repaso. Se cuenta su tiempo de procesador, que no depende
-// de cuántos entreguen a la vez; el reloj es solo un tope para no frenar la cola.
-const (
-	topeProcesador = 9 * time.Second
-	topeReloj      = 45 * time.Second
-)
+// de cuántos entreguen a la vez; el reloj es solo un tope para no frenar la cola. Una corrida
+// normal gasta la tercera parte o menos: sobra lugar para una computadora lenta.
+var topeProcesador = map[string]time.Duration{"c": 9 * time.Second, "python": 24 * time.Second}
+
+const topeReloj = 45 * time.Second
+
+// cargada dice si la máquina está tan ocupada que un programa que no hace nada también tarda.
+func cargada(b *caja) bool {
+	res, err := b.pedir(pedido{Args: []string{"/usr/bin/true"}, Alumno: true, limites: limCorrer})
+	return err == nil && res.Ms > 60
+}
 
 // repasar corre la entrega con datos inventados. Devuelve el caso que se le agrega al resultado
 // y las líneas que ninguna prueba hizo correr.
@@ -467,8 +473,9 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	}
 	corridos := map[*Caso]bool{}
 	var usados []*Caso
-	saltados := 0
-	var gasto, gastoProfe, reloj time.Duration // reloj: solo lo que tarda la entrega, no la solución
+	saltados, tope := 0, topeProcesador[ent.Lenguaje]
+	var gasto, reloj, gastoProfe time.Duration // reloj: solo lo que tarda la entrega, no la solución
+	menosProfe := time.Hour                    // lo que tarda la solución solo en arrancar
 	probar := func(casos []*Caso) (bool, error) {
 		casos = slices.Clone(casos)
 		// De menor a mayor: si algo falla, se muestra el ejemplo más simple.
@@ -477,7 +484,7 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 			if corridos[c] {
 				continue
 			}
-			if gasto > topeProcesador || reloj > topeReloj {
+			if gasto > tope || reloj > topeReloj {
 				saltados++
 				continue
 			}
@@ -500,6 +507,7 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 			rc.Milisegs += x.Milisegs
 			gasto += time.Duration(x.cpu) * time.Millisecond
 			gastoProfe += time.Duration(c.cpu) * time.Millisecond
+			menosProfe = min(menosProfe, time.Duration(c.cpu)*time.Millisecond)
 		}
 		return true, nil
 	}
@@ -553,16 +561,16 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	case len(usados)+saltados == 0:
 		rc.Texto = "Repaso: con este ejercicio no se pueden inventar datos"
 	case saltados == 0:
-	case gasto > topeProcesador && gasto < 5*gastoProfe:
-		// La solución del profe también es pesada: no es un defecto de la entrega.
+	case gasto > tope && gasto < 5*gastoProfe && gastoProfe-menosProfe*time.Duration(len(usados)) > tope/3:
+		// La solución del profe también hace una cuenta larga: no es un defecto de la entrega.
 		rc.Texto = fmt.Sprintf("Repaso con %d datos nuevos de %d: el ejercicio es pesado", len(usados), len(usados)+saltados)
 	default: // no se aprueba lo que no se llegó a probar
+		if gasto <= tope && cargada(b) {
+			return rc, nil, errors.New("la máquina está muy cargada y el repaso no terminó") // se reintenta
+		}
 		rc.Paso, rc.Texto = false, "Repaso con datos nuevos"
 		rc.Detalle = "tarda demasiado: no se llegaron a probar todos los datos"
 		rc.Pista = "Fijate si algún ciclo da muchas más vueltas de las que hacen falta."
-		if gasto <= topeProcesador && reloj/time.Duration(len(usados)) < 300*time.Millisecond {
-			return rc, nil, errors.New("la máquina está muy cargada y el repaso no terminó") // se reintenta
-		}
 	}
 	return rc, sinProbar, nil
 }
