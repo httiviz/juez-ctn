@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func cargar(t *testing.T, nombre string) *Ejercicio {
@@ -233,6 +234,10 @@ func TestErroresTipicos(t *testing.T) {
 		{"sin main", "02-contar-palabras", "c", "int f() { return 1; }", 0, "le falta la función main", 0},
 		{"python indice", "05-palindromo", "python", "def esPalindromo(t):\n    return t[len(t)] == t[0]\n", 0, "una posición que no existe", 2},
 		{"python sintaxis", "05-palindromo", "python", "def esPalindromo(t)\n    return 1\n", 0, "error de escritura", 1},
+		{"python texto por número", "", "python", "n = input()\nfor i in range(n):\n    print(i)\n", 0, "va un número entero y hay un texto input() siempre da un texto", 2},
+		{"python costumbre de C", "", "python", "n = int(input())\nn++\nprint(n)\n", 0, "en Python no hay ++", 2},
+		{"python nombre mal escrito", "", "python", "numero = int(input())\nprint(numeor * 2)\n", 0, "¿Quisiste escribir numero?", 2},
+		{"python sin sangría", "", "python", "n = int(input())\nif n > 0:\nprint(n * 2)\n", 0, "falta la sangría: lo que va adentro de la línea 2", 3},
 		{"python nombre", "05-palindromo", "python", "def palindromo(t):\n    return 1\n", 0, "no encontré la función esPalindromo", 0},
 	}
 	for _, c := range casos {
@@ -240,7 +245,7 @@ func TestErroresTipicos(t *testing.T) {
 			t.Parallel()
 			var e *Ejercicio
 			if c.ejercicio == "" {
-				e, _ = Fuente{Titulo: "doble", Casos: "4 => 8"}.Interpretar()
+				e, _ = Fuente{Titulo: "doble", Lenguajes: "c, python", Casos: "4 => 8"}.Interpretar()
 			} else {
 				e = cargar(t, c.ejercicio)
 			}
@@ -249,7 +254,9 @@ func TestErroresTipicos(t *testing.T) {
 				t.Errorf("pasó %d, tenían que ser %d%s", r.Pasados, c.pasados, ver(r))
 			}
 			var todo []Aviso
-			todo = append(todo, r.Errores...)
+			for _, x := range r.Errores {
+				todo = append(todo, x, Aviso{Linea: x.Linea, Texto: x.Ayuda})
+			}
 			for _, x := range r.Casos {
 				todo = append(todo, Aviso{Linea: x.Linea, Texto: x.Detalle + " " + x.Pista})
 				for _, p := range x.Puntos {
@@ -351,6 +358,26 @@ func TestEjerciciosMalEscritos(t *testing.T) {
 }
 
 // Lo que devuelve una función se compara con un margen que nunca confunde un número chico con 0.
+func TestEsPesado(t *testing.T) {
+	const ms = time.Millisecond
+	for _, x := range []struct {
+		nombre                    string
+		gasto, profe, menos, tope time.Duration
+		corridas                  time.Duration
+		pesado                    bool
+	}{
+		{"siempre la misma cuenta larga", 9100 * ms, 9100 * ms, 300 * ms, 9000 * ms, 30, true},
+		{"algunos datos cuestan más", 9100 * ms, 8000 * ms, 2 * ms, 9000 * ms, 60, true},
+		{"solo es lenta la entrega", 9100 * ms, 60 * ms, 2 * ms, 9000 * ms, 30, false},
+		{"python tarda en arrancar", 24100 * ms, 12000 * ms, 80 * ms, 24000 * ms, 150, false},
+		{"mucho más lenta que la del profe", 60000 * ms, 9000 * ms, 2 * ms, 9000 * ms, 30, false},
+	} {
+		if esPesado(x.gasto, x.profe, min(x.menos, arranqueMayor)*x.corridas, x.tope) != x.pesado {
+			t.Errorf("%s: tenía que dar %v", x.nombre, x.pesado)
+		}
+	}
+}
+
 func TestMargenes(t *testing.T) {
 	for _, c := range []struct {
 		espera, dio float64

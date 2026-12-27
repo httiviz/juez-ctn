@@ -17,14 +17,15 @@
 <p class="bajada">Imprimí esta hoja ahora: las claves no se vuelven a mostrar. Si alguien la pierde, le das una nueva desde la lista.</p>
 <p><button type="button" class="imprimir">Imprimir para recortar</button></p>
 <ul>{{range .}}<li><b>{{.Nombre}}</b><span>Usuario <code>{{.Usuario}}</code></span><span>Clave <code>{{.Clave}}</code></span></li>{{end}}</ul></section>{{end}}
+{{with .Repetidos}}<p class="aparte no-imprimir" role="status">Ya estaban en el curso y no se tocaron: {{.}}. Si son dos personas con el mismo nombre, agregale algo a uno para distinguirlos.</p>{{end}}
 <section class="no-imprimir"><h2>Alumnos</h2>
 {{if .Alumnos}}<table><thead><tr><th>Nombre</th><th>Usuario</th><th></th></tr></thead><tbody>{{$c := .Curso.ID}}{{range .Alumnos}}<tr><td><a href="/profe/curso/{{$c}}/alumno/{{.ID}}">{{.Nombre}}</a></td><td><code>{{.Usuario}}</code></td>
 <td class="der"><form method="post" action="/profe/curso/{{$c}}/clave"><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Clave nueva</button></form>
-<form method="post" action="/profe/curso/{{$c}}/quitar" data-confirmar="¿Quitar a {{.Nombre}}? No va a poder entrar. Sus entregas quedan guardadas."><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Quitar</button></form></td></tr>{{end}}</tbody></table>
+<form method="post" action="/profe/curso/{{$c}}/quitar" data-confirmar="¿Quitar a {{.Nombre}}? No va a poder entrar. Sus entregas quedan guardadas: si lo volvés a sumar con el mismo nombre, las recupera."><input type="hidden" name="alumno" value="{{.ID}}"><button class="suelto">Quitar</button></form></td></tr>{{end}}</tbody></table>
 <form method="post" action="/profe/curso/{{$c}}/clave" data-confirmar="¿Dar claves nuevas a todo el curso? Las anteriores dejan de servir."><input type="hidden" name="todos" value="1"><button class="suave">Claves nuevas para todo el curso</button></form>
 {{else}}<p>Este curso todavía no tiene alumnos.</p>{{end}}</section>
 <section class="no-imprimir"><h2>Sumar alumnos</h2>
-<form method="post" action="/profe/curso/{{.Curso.ID}}/alumnos" class="pila"><label>Un alumno por renglón, como «Benítez, Ana María»
+<form method="post" action="/profe/curso/{{.Curso.ID}}/alumnos" class="pila"><label>Un alumno por renglón, como «Benítez, Ana María». También sirve pegada de una planilla, con número y todo
 <textarea name="lista" rows="8" required></textarea></label><button>Crear usuarios</button></form></section>
 <section class="no-imprimir"><h2>Profes de este curso</h2><p class="nota">Ven a los alumnos y les pueden dar claves nuevas. Las tareas de cada uno las ve solo él, salvo que las comparta.</p>{{template "socios" .Profes}}</section>
 {{template "pie"}}{{end}}
@@ -112,6 +113,7 @@
   </div>
 </form>
 {{with .Informe}}{{template "informe" dict "Informe" .}}{{end}}
+{{if and .E.ID (not .Ajeno) (not .Usan)}}<form method="post" action="/profe/ejercicio/{{.E.ID}}/borrar" data-confirmar="¿Borrar «{{.E.Titulo}}» para siempre?"><button class="suelto">Borrar este ejercicio</button></form>{{end}}
 {{template "pie"}}{{end}}
 
 {{define "nueva"}}{{template "cabeza" dict "Titulo" "Nueva tarea" "Clase" "" "Yo" .Yo}}
@@ -124,11 +126,11 @@
     <label><input type="radio" name="tipo" value="practica"{{if eq $tipo "practica"}} checked{{end}}> <b>Práctica</b> Sin límite de tiempo. El alumno ve al instante qué casos ocultos pasa.</label>
     <label><input type="radio" name="tipo" value="examen"{{if eq $tipo "examen"}} checked{{end}}> <b>Examen</b> Con reloj. Los casos ocultos se ven recién cuando publicás las notas.</label>
     <label><input type="radio" name="tipo" value="competencia"{{if eq $tipo "competencia"}} checked{{end}}> <b>Competencia</b> Con reloj y tabla de posiciones, también entre secciones.</label></fieldset>
-  <fieldset><legend>Cursos</legend>{{range .Cursos}}<label><input type="checkbox" name="cursos" value="{{.ID}}"> {{.Nombre}}</label>{{else}}<p>Primero <a href="/profe/cursos">creá un curso</a>.</p>{{end}}</fieldset>
-  <fieldset class="elegir"><legend>Ejercicios y cuántos puntos vale cada uno</legend>{{range .Grupos}}<details{{if .Nombre}} open{{end}}><summary>{{or .Nombre "Ejercicios sueltos"}}</summary>{{range .Ejercicios}}<div><label><input type="checkbox" name="ejercicios" value="{{.ID}}"> {{.Titulo}}{{if not .Comprobado}} <span class="nota">sin comprobar</span>{{end}}</label><input name="puntos{{.ID}}" value="10" inputmode="decimal" aria-label="Puntos de {{.Titulo}}"></div>{{end}}</details>{{end}}</fieldset>
+  <fieldset><legend>Cursos</legend>{{range .Cursos}}<label><input type="checkbox" name="cursos" value="{{.ID}}"{{if marcado $.F "cursos" .ID}} checked{{end}}> {{.Nombre}}</label>{{else}}<p>Primero <a href="/profe/cursos">creá un curso</a>.</p>{{end}}</fieldset>
+  <fieldset class="elegir"><legend>Ejercicios y cuántos puntos vale cada uno</legend>{{range .Grupos}}<details{{if or .Nombre ($.F.Get "ejercicios")}} open{{end}}><summary>{{or .Nombre "Ejercicios sueltos"}}</summary>{{range .Ejercicios}}<div><label><input type="checkbox" name="ejercicios" value="{{.ID}}"{{if marcado $.F "ejercicios" .ID}} checked{{end}}> {{.Titulo}}{{if not .Comprobado}} <span class="nota">sin comprobar</span>{{end}}</label><input name="puntos{{.ID}}" value="{{or ($.F.Get (printf "puntos%d" .ID)) "10"}}" inputmode="decimal" aria-label="Puntos de {{.Titulo}}"></div>{{end}}</details>{{end}}</fieldset>
   <fieldset><legend>Cuándo empieza</legend>
-    <label><input type="radio" name="cuando" value="ahora" checked> Ahora</label>
-    <label><input type="radio" name="cuando" value="despues"> El <input type="datetime-local" name="abre" value="{{campo .Abre}}" aria-label="Día y hora de inicio"></label></fieldset>
+    <label><input type="radio" name="cuando" value="ahora"{{if ne (.F.Get "cuando") "despues"}} checked{{end}}> Ahora</label>
+    <label><input type="radio" name="cuando" value="despues"{{if eq (.F.Get "cuando") "despues"}} checked{{end}}> El <input type="datetime-local" name="abre" value="{{.Abre}}" aria-label="Día y hora de inicio"></label></fieldset>
   <label class="corto">Duración en minutos, para examen o competencia <input name="minutos" type="number" min="1" max="600" value="{{or (.F.Get "minutos") "80"}}"></label>
   <button>Crear tarea</button>
 </form>
@@ -149,6 +151,10 @@
 <div data-refrescar="3000">{{template "tablero-parte" .}}</div>
 <details class="mas"><summary>Más opciones</summary>
   <form method="post" action="/profe/tarea/{{$t.ID}}/recorregir" class="renglon"><p>Si arreglaste un caso mal escrito, volvé a corregir todas las entregas.</p><button class="suave">Volver a corregir</button></form>
+  <h2>Título y puntos</h2>
+  <form method="post" action="/profe/tarea/{{$t.ID}}/cambiar" class="pila"><label>Título <input name="titulo" value="{{$t.Titulo}}" required maxlength="120"></label>
+  <fieldset class="elegir"><legend>Cuánto vale cada ejercicio</legend>{{range .Resumen}}<div><label for="puntos{{.Ejercicio.ID}}">{{.Ejercicio.Titulo}}</label><input id="puntos{{.Ejercicio.ID}}" name="puntos{{.Ejercicio.ID}}" value="{{num .Ejercicio.Puntos}}" inputmode="decimal" required></div>{{end}}</fieldset>
+  <p class="nota">Las notas que sugiere el juez cambian al instante. Las que pusiste a mano, no. Con 0 puntos, el ejercicio se corrige pero no suma.</p><button class="suave">Guardar cambios</button></form>
   <h2>Quién la ve y pone notas</h2>{{template "socios" .Profes}}
   {{if .Profes.Mando}}<form method="post" action="/profe/tarea/{{$t.ID}}/borrar" class="renglon"><label>Para borrar la tarea con todas sus entregas, escribí su título <input name="confirmar" autocomplete="off"></label><button class="suave">Borrar para siempre</button></form>{{end}}
 </details>
@@ -227,4 +233,5 @@
   <div class="tema"><b>{{.Nombre}}</b><span>{{if .Nivel.Cuesta}}Le cuesta{{end}}</span><span class="valor">{{template "barra" dict "Por" .Nivel.Por "Limite" $l}}<b>{{.Nivel.Por}} %</b></span></div>
   <ul>{{range .Intentos}}<li><a href="/profe/tarea/{{.Tarea.ID}}/alumno/{{$u}}">{{.Ejercicio.Titulo}}</a> <span class="nota">{{if .Falta}}no lo entregó{{else}}{{.Por}} %{{end}}, en {{.Tarea.Titulo}}</span></li>{{end}}</ul></li>{{end}}</ol>
 {{else}}<p class="bajada">Todavía no tiene entregas corregidas en tus tareas.</p>{{end}}
+<details class="mas"><summary>Corregir el nombre</summary><form method="post" action="/profe/curso/{{.Curso.ID}}/nombre" class="renglon"><input type="hidden" name="alumno" value="{{.Alumno.ID}}"><label>Nombre <input name="nombre" value="{{.Alumno.Nombre}}" required maxlength="120"></label><button class="suave">Guardar</button></form><p class="nota">El usuario sigue siendo <code>{{.Alumno.Usuario}}</code>, con la misma clave.</p></details>
 {{template "pie"}}{{end}}

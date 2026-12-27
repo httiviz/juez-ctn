@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"juez-ctn/juez"
 )
@@ -55,7 +57,7 @@ func (s *Servidor) crearCurso(w http.ResponseWriter, r *http.Request, u *Usuario
 
 type Credencial struct{ Nombre, Usuario, Clave string }
 
-func (s *Servidor) mostrarCurso(w http.ResponseWriter, u *Usuario, curso int64, nuevas []Credencial) error {
+func (s *Servidor) mostrarCurso(w http.ResponseWriter, u *Usuario, curso int64, nuevas []Credencial, repetidos ...string) error {
 	c, err := s.cursoPara(u, curso)
 	if err != nil {
 		return err
@@ -68,42 +70,127 @@ func (s *Servidor) mostrarCurso(w http.ResponseWriter, u *Usuario, curso int64, 
 	if err != nil {
 		return err
 	}
-	return s.pagina(w, "curso", u, map[string]any{"Curso": c, "Alumnos": as, "Nuevas": nuevas, "Profes": profes})
+	return s.pagina(w, "curso", u, map[string]any{"Curso": c, "Alumnos": as, "Nuevas": nuevas, "Profes": profes, "Repetidos": strings.Join(repetidos, "; ")})
 }
 
 func (s *Servidor) curso(w http.ResponseWriter, r *http.Request, u *Usuario) error {
 	return s.mostrarCurso(w, u, id(r, "c"), nil)
 }
 
+// reNumero es el número de orden que traen muchas listas: «1. Benítez, Ana» o «1) Benítez, Ana».
+var reNumero = regexp.MustCompile(`^\d+(?:\s*[.)°-]+\s*|\s+|$)`)
+
+// deLaLista saca el nombre de un renglón. Lo copiado de una planilla trae apellido y nombre en dos columnas.
+func deLaLista(renglon string) string {
+	l := reNumero.ReplaceAllString(strings.TrimSpace(renglon), "")
+	if apellido, pila, dos := strings.Cut(l, "\t"); dos && !strings.Contains(l, ",") {
+		l = apellido + ", " + pila
+	}
+	return strings.Trim(strings.Join(strings.Fields(l), " "), ", ")
+}
+
+// sumarAlumnos carga la lista entera o nada: las claves se ven una sola vez, y si se cargara la mitad
+// nadie sabría las de esos alumnos. A quien se había quitado del curso le devuelve su cuenta.
 func (s *Servidor) sumarAlumnos(w http.ResponseWriter, r *http.Request, u *Usuario) error {
 	curso := id(r, "c")
 	if _, err := s.cursoPara(u, curso); err != nil {
 		return err
 	}
-	var nuevas []Credencial
-	lista := strings.Split(texto(r, "lista", 20000), "\n")
+	lista := strings.Split(entero(r, "lista"), "\n")
 	if len(lista) > 80 {
 		return mal("Son más de 80 renglones. Cargá la lista en partes.")
 	}
-	for _, l := range lista {
-		if l = strings.TrimSpace(l); l == "" {
+	activos, err := s.base.alumnos("WHERE u.curso_id = ? AND u.activo AND NOT u.profe", curso)
+	if err != nil {
+		return err
+	}
+	quitados, err := s.base.alumnos("WHERE u.curso_id = ? AND NOT u.activo AND NOT u.profe", curso)
+	if err != nil {
+		return err
+	}
+	estan, antes := map[string]bool{}, map[string]Usuario{}
+	for _, a := range activos {
+		estan[llano(a.Nombre)] = true
+	}
+	for _, a := range quitados {
+		antes[llano(a.Nombre)] = a
+	}
+	var nuevas []Credencial
+	var repetidos []string
+	for i, l := range lista {
+		nombre := deLaLista(l)
+		if nombre == "" {
 			continue
 		}
-		usuario, clave, err := s.base.CrearUsuario(l, "", false, curso)
-		if err != nil {
-			return err
+		if utf8.RuneCountInString(nombre) > maxNombre {
+			return mal("El renglón %d es demasiado largo para ser un nombre. No se cargó a nadie: arreglalo y pegá la lista otra vez.", i+1)
 		}
-		nuevas = append(nuevas, Credencial{strings.Join(strings.Fields(l), " "), usuario, clave})
+		if k := llano(nombre); estan[k] {
+			repetidos = append(repetidos, nombre)
+		} else {
+			estan[k] = true
+			nuevas = append(nuevas, Credencial{Nombre: nombre, Clave: claveNueva()})
+		}
 	}
-	if len(nuevas) == 0 {
+	if len(nuevas) == 0 && len(repetidos) == 0 {
 		return mal("Pegá al menos un nombre, uno por renglón.")
 	}
+	if len(nuevas) == 0 {
+		return s.mostrarCurso(w, u, curso, nil, repetidos...)
+	}
+	cifradas := make([]string, len(nuevas))
+	for i, n := range nuevas {
+		cifradas[i] = cifrarClave(n.Clave)
+	}
 	if err := s.base.junto(func(tx *sql.Tx) error {
+		for i := range nuevas {
+			n := &nuevas[i]
+			if a, estuvo := antes[llano(n.Nombre)]; estuvo {
+				n.Usuario = a.Usuario
+				if _, err := tx.Exec("UPDATE usuarios SET activo = 1, clave = ? WHERE id = ?", cifradas[i], a.ID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec("DELETE FROM sesiones WHERE usuario_id = ?", a.ID); err != nil {
+					return err
+				}
+				continue
+			}
+			var err error
+			if n.Usuario, err = agregarUsuario(tx, n.Nombre, "", cifradas[i], false, curso); err != nil {
+				return err
+			}
+		}
 		return anotar(tx, u, lugar{Curso: curso}, "Sumó alumnos: "+nombresDe(nuevas))
 	}); err != nil {
 		return err
 	}
-	return s.mostrarCurso(w, u, curso, nuevas)
+	return s.mostrarCurso(w, u, curso, nuevas, repetidos...)
+}
+
+// corregirNombre arregla un nombre mal escrito. El usuario y la clave no cambian.
+func (s *Servidor) corregirNombre(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	curso := id(r, "c")
+	if _, err := s.cursoPara(u, curso); err != nil {
+		return err
+	}
+	as, err := s.base.alumnos("WHERE u.id = ? AND u.curso_id = ? AND u.activo AND NOT u.profe", r.FormValue("alumno"), curso)
+	if err != nil {
+		return err
+	}
+	if len(as) == 0 {
+		return noExiste
+	}
+	nombre := strings.Join(strings.Fields(texto(r, "nombre", maxNombre)), " ")
+	if nombre == "" {
+		return mal("Escribí el nombre.")
+	}
+	if a := as[0]; nombre != a.Nombre {
+		if err := s.cambiar(u, lugar{Curso: curso, Alumno: a.ID}, "Corrigió el nombre, que era «"+a.Nombre+"»", "UPDATE usuarios SET nombre = ? WHERE id = ?", nombre, a.ID); err != nil {
+			return err
+		}
+	}
+	http.Redirect(w, r, fmt.Sprintf("/profe/curso/%d/alumno/%d", curso, as[0].ID), http.StatusSeeOther)
+	return nil
 }
 
 // claveNuevaPara cambia la clave de un alumno, o la de todo el curso, y cierra sus sesiones.
@@ -121,16 +208,30 @@ func (s *Servidor) claveNuevaPara(w http.ResponseWriter, r *http.Request, u *Usu
 		return err
 	}
 	var nuevas []Credencial
+	var cifradas []string
 	for _, a := range as {
 		clave := claveNueva()
-		if err := s.cambiar(u, lugar{Curso: curso, Alumno: a.ID}, "Le dio una clave nueva", "UPDATE usuarios SET clave = ? WHERE id = ?", cifrarClave(clave), a.ID); err != nil {
-			return err
+		nuevas, cifradas = append(nuevas, Credencial{a.Nombre, a.Usuario, clave}), append(cifradas, cifrarClave(clave))
+	}
+	// Todas o ninguna: una clave que cambió y no se llegó a mostrar deja al alumno afuera.
+	if err := s.base.junto(func(tx *sql.Tx) error {
+		for i, a := range as {
+			if _, err := tx.Exec("UPDATE usuarios SET clave = ? WHERE id = ?", cifradas[i], a.ID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("DELETE FROM sesiones WHERE usuario_id = ?", a.ID); err != nil {
+				return err
+			}
+			if err := anotar(tx, u, lugar{Curso: curso, Alumno: a.ID}, "Le dio una clave nueva"); err != nil {
+				return err
+			}
 		}
-		if _, err := s.base.hacer("DELETE FROM sesiones WHERE usuario_id = ?", a.ID); err != nil {
-			return err
-		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, a := range as {
 		s.intentos.olvidar(a.Usuario)
-		nuevas = append(nuevas, Credencial{a.Nombre, a.Usuario, clave})
 	}
 	return s.mostrarCurso(w, u, curso, nuevas)
 }
@@ -227,8 +328,8 @@ func (s *Servidor) editor(w http.ResponseWriter, u *Usuario, datos map[string]an
 // ejercicioEscrito arma el ejercicio con lo que hay en el formulario.
 func (s *Servidor) ejercicioEscrito(r *http.Request, u *Usuario) (e, antes *Ejercicio, err error) {
 	e = &Ejercicio{Solucion: strings.ReplaceAll(r.FormValue("solucion"), "\r\n", "\n"), SolucionLenguaje: r.FormValue("solucion_lenguaje")}
-	e.Titulo, e.Grupo, e.Enunciado = texto(r, "titulo", 120), texto(r, "grupo", 120), texto(r, "enunciado", 8000)
-	e.Lenguajes, e.Funciones, e.Casos = strings.Join(r.Form["lenguajes"], ", "), texto(r, "funciones", 2000), texto(r, "casos", 20000)
+	e.Titulo, e.Grupo, e.Enunciado = texto(r, "titulo", 120), texto(r, "grupo", 120), entero(r, "enunciado")
+	e.Lenguajes, e.Funciones, e.Casos = strings.Join(r.Form["lenguajes"], ", "), entero(r, "funciones"), entero(r, "casos")
 	e.Temas, e.Compartido = ordenarTemas(texto(r, "temas", 300)), r.FormValue("compartido") != ""
 	if r.PathValue("e") != "nuevo" {
 		if antes, err = s.ejercicioPara(u, id(r, "e")); err == nil {
@@ -236,6 +337,19 @@ func (s *Servidor) ejercicioEscrito(r *http.Request, u *Usuario) (e, antes *Ejer
 		}
 	}
 	return
+}
+
+// demasiado dice qué parte del ejercicio es más larga de lo que se acepta, o nada.
+func (e *Ejercicio) demasiado() string {
+	for _, x := range []struct {
+		que, texto string
+		max        int
+	}{{"El enunciado", e.Enunciado, 20000}, {"La lista de funciones", e.Funciones, 4000}, {"La lista de casos", e.Casos, 40000}} {
+		if n := utf8.RuneCountInString(x.texto); n > x.max {
+			return fmt.Sprintf("%s tiene %d letras y el máximo es %d", x.que, n, x.max)
+		}
+	}
+	return ""
 }
 
 // proponerCasos completa el formulario con casos sacados de la solución. No guarda nada: los
@@ -250,6 +364,11 @@ func (s *Servidor) proponerCasos(w http.ResponseWriter, r *http.Request, u *Usua
 		return err
 	}
 	datos := map[string]any{"E": e}
+	if x := e.demasiado(); x != "" {
+		datos["Motivo"] = x + "."
+		return s.editor(w, u, datos)
+	}
+	conTiempo(w)
 	p, err := juez.Proponer(e.Fuente, juez.Entrega{Lenguaje: e.SolucionLenguaje, Codigo: e.Solucion})
 	var motivo juez.Motivo
 	if errors.As(err, &motivo) {
@@ -269,6 +388,9 @@ func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *U
 	}
 	datos := map[string]any{"E": e}
 	ej, err := e.Interpretar()
+	if x := e.demasiado(); x != "" {
+		err = errors.New(x)
+	}
 	if err != nil {
 		datos["Error"] = "No se guardó: " + err.Error() + "."
 		return s.editor(w, u, datos)
@@ -277,6 +399,7 @@ func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *U
 		e.SolucionLenguaje = "respuesta"
 	}
 	if strings.TrimSpace(e.Solucion) != "" {
+		conTiempo(w)
 		ej.Solucion = juez.Entrega{Lenguaje: e.SolucionLenguaje, Codigo: e.Solucion}
 		res, err := juez.Corregir(ej, juez.Entrega{Lenguaje: e.SolucionLenguaje, Codigo: e.Solucion})
 		if err != nil {
@@ -329,6 +452,34 @@ func (s *Servidor) guardarEjercicio(w http.ResponseWriter, r *http.Request, u *U
 	}
 	datos["Guardado"] = true
 	return s.editor(w, u, datos)
+}
+
+// borrarEjercicio saca uno propio que no se usa en ninguna tarea.
+func (s *Servidor) borrarEjercicio(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	e, err := s.ejercicioPara(u, id(r, "e"))
+	if err != nil {
+		return err
+	}
+	if e.ProfeID != u.ID {
+		return mal("Solo se pueden borrar los ejercicios tuyos.")
+	}
+	if err := s.base.junto(func(tx *sql.Tx) error {
+		var usan int
+		if err := tx.QueryRow("SELECT count(*) FROM tarea_ejercicios WHERE ejercicio_id = ?", e.ID).Scan(&usan); err != nil {
+			return err
+		}
+		if usan > 0 {
+			return mal("Ese ejercicio está en una tarea. Para borrarlo, borrá primero la tarea.")
+		}
+		if _, err := tx.Exec("DELETE FROM ejercicios WHERE id = ?", e.ID); err != nil {
+			return err
+		}
+		return anotar(tx, u, lugar{}, "Borró el ejercicio «"+e.Titulo+"»")
+	}); err != nil {
+		return err
+	}
+	http.Redirect(w, r, "/profe/ejercicios", http.StatusSeeOther)
+	return nil
 }
 
 // anotarEjercicio deja escrito en cada tarea que le cambiaron algo de lo que sale la nota.
@@ -384,7 +535,7 @@ func (s *Servidor) formularioTarea(w http.ResponseWriter, r *http.Request, u *Us
 		return err
 	}
 	return s.pagina(w, "nueva", u, map[string]any{"Cursos": cs, "Grupos": agrupar(es), "Error": error, "F": r.Form,
-		"Abre": time.Now().Add(10 * time.Minute).Truncate(5 * time.Minute).UnixMilli()})
+		"Abre": cmp.Or(r.FormValue("abre"), time.Now().Add(10*time.Minute).Truncate(5*time.Minute).Format("2006-01-02T15:04"))})
 }
 
 func (s *Servidor) nuevaTarea(w http.ResponseWriter, r *http.Request, u *Usuario) error {
@@ -440,9 +591,9 @@ func (s *Servidor) crearTarea(w http.ResponseWriter, r *http.Request, u *Usuario
 		if err != nil {
 			return err
 		}
-		p, err := strconv.ParseFloat(strings.Replace(r.FormValue("puntos"+x), ",", ".", 1), 64)
-		if err != nil || p <= 0 || p > 1000 {
-			p = 10
+		p, ok := leerPuntos(cmp.Or(r.FormValue("puntos"+x), "10"))
+		if !ok {
+			return s.formularioTarea(w, r, u, "Los puntos de «"+e.Titulo+"» tienen que ser un número entre 0 y 1000.")
 		}
 		elegidos = append(elegidos, elegido{e, p})
 	}
@@ -665,7 +816,11 @@ func (s *Servidor) reloj(w http.ResponseWriter, r *http.Request, u *Usuario) err
 		if minutos < 1 || minutos > 180 {
 			return mal("Se pueden sumar de 1 a 180 minutos.")
 		}
-		err = s.cambiar(u, lugar{Tarea: t.ID}, fmt.Sprintf("Sumó %d minutos", minutos), "UPDATE tareas SET cierra=?, recogida=0 WHERE id=?", max(t.Cierra, ahora())+minutos*60000, t.ID)
+		hizo := fmt.Sprintf("Sumó %d minutos", minutos)
+		if t.Publicada { // si se vuelve a rendir, los casos ocultos se vuelven a tapar
+			hizo += " y ocultó las notas"
+		}
+		err = s.cambiar(u, lugar{Tarea: t.ID}, hizo, "UPDATE tareas SET cierra=?, recogida=0, publicada=0 WHERE id=?", max(t.Cierra, ahora())+minutos*60000, t.ID)
 	case accion == "cerrar" && t.Abierta():
 		err = s.cambiar(u, lugar{Tarea: t.ID}, "La terminó antes de la hora", "UPDATE tareas SET cierra=? WHERE id=?", ahora(), t.ID)
 	}
@@ -674,6 +829,60 @@ func (s *Servidor) reloj(w http.ResponseWriter, r *http.Request, u *Usuario) err
 	}
 	http.Redirect(w, r, fmt.Sprint("/profe/tarea/", t.ID), http.StatusSeeOther)
 	return nil
+}
+
+// cambiarTarea corrige el título y cuánto vale cada ejercicio, también con entregas hechas: la nota se
+// calcula al mirarla.
+func (s *Servidor) cambiarTarea(w http.ResponseWriter, r *http.Request, u *Usuario) error {
+	t, err := s.tareaPara(u, id(r, "t"))
+	if err != nil {
+		return err
+	}
+	es, err := s.base.ejerciciosDe(t.ID)
+	if err != nil {
+		return err
+	}
+	titulo := texto(r, "titulo", 120)
+	if titulo == "" {
+		return mal("Falta el título.")
+	}
+	var hizo []string
+	if titulo != t.Titulo {
+		hizo = append(hizo, fmt.Sprintf("Le cambió el título, que era «%s»", t.Titulo))
+	}
+	puntos := make([]float64, len(es))
+	for i, e := range es {
+		p, ok := leerPuntos(r.FormValue(fmt.Sprint("puntos", e.ID)))
+		if !ok {
+			return mal("Los puntos de «%s» tienen que ser un número entre 0 y 1000.", e.Titulo)
+		}
+		if puntos[i] = p; p != e.Puntos {
+			hizo = append(hizo, fmt.Sprintf("«%s» valía %s y ahora vale %s", e.Titulo, num(e.Puntos), num(p)))
+		}
+	}
+	if len(hizo) > 0 {
+		if err := s.base.junto(func(tx *sql.Tx) error {
+			if _, err := tx.Exec("UPDATE tareas SET titulo = ? WHERE id = ?", titulo, t.ID); err != nil {
+				return err
+			}
+			for i, e := range es {
+				if _, err := tx.Exec("UPDATE tarea_ejercicios SET puntos = ? WHERE tarea_id = ? AND ejercicio_id = ?", puntos[i], t.ID, e.ID); err != nil {
+					return err
+				}
+			}
+			return anotar(tx, u, lugar{Tarea: t.ID}, strings.Join(hizo, ". "))
+		}); err != nil {
+			return err
+		}
+	}
+	http.Redirect(w, r, fmt.Sprint("/profe/tarea/", t.ID), http.StatusSeeOther)
+	return nil
+}
+
+// leerPuntos lee lo que vale un ejercicio. Con 0 se corrige pero no suma.
+func leerPuntos(v string) (float64, bool) {
+	p, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(v), ",", ".", 1), 64)
+	return centesimos(p), err == nil && p >= 0 && p <= 1000
 }
 
 func (s *Servidor) publicar(w http.ResponseWriter, r *http.Request, u *Usuario) error {
@@ -698,10 +907,11 @@ func (s *Servidor) recorregir(w http.ResponseWriter, r *http.Request, u *Usuario
 	if err != nil {
 		return err
 	}
-	if err := s.cambiar(u, lugar{Tarea: t.ID}, "Mandó a corregir todas las entregas de nuevo", "UPDATE entregas SET estado='cola', intentos=0 WHERE tarea_id=?", t.ID); err != nil {
+	if err := s.cola.repetir(func() error {
+		return s.cambiar(u, lugar{Tarea: t.ID}, "Mandó a corregir todas las entregas de nuevo", "UPDATE entregas SET estado='cola', intentos=0 WHERE tarea_id=?", t.ID)
+	}); err != nil {
 		return err
 	}
-	s.cola.avisar()
 	http.Redirect(w, r, fmt.Sprint("/profe/tarea/", t.ID), http.StatusSeeOther)
 	return nil
 }
@@ -806,6 +1016,7 @@ func (s *Servidor) ponerNota(w http.ResponseWriter, r *http.Request, u *Usuario)
 		if err != nil || !(f >= 0 && f <= 100000) {
 			return mal("Los puntos tienen que ser un número.")
 		}
+		f = centesimos(f) // lo que se guarda es lo que después se ve
 		nueva.Puntos = &f
 	}
 	if err := s.base.junto(func(tx *sql.Tx) error {

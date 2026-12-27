@@ -77,6 +77,10 @@ func main() {
 	case "preparar":
 		err = juez.Preparar(containerfile, os.Stdout)
 	case "servir":
+		if f.NArg() > 0 { // «servir red» no puede encender callado sin la red
+			err = fmt.Errorf("no entiendo «%s»: las opciones llevan un guion, como -red", f.Arg(0))
+			break
+		}
 		err = servir(*datos, *puerto, o)
 	case "clave":
 		err = con(*datos, func(b *web.Base) error {
@@ -181,6 +185,26 @@ func servir(carpeta string, puerto int, o opciones) error {
 	if !juez.HayImagen() {
 		return errors.New("falta la imagen de corrección: corré primero «juez preparar»")
 	}
+	if err := os.MkdirAll(carpeta, 0o700); err != nil {
+		return err
+	}
+	// Antes de tocar nada: un segundo juez con los mismos datos corregiría todo dos veces.
+	unico, err := web.Reservar(carpeta)
+	if err != nil {
+		return err
+	}
+	defer unico.Close()
+	direccion := "127.0.0.1"
+	if o.red {
+		direccion = ""
+	}
+	oido, err := net.Listen("tcp", fmt.Sprintf("%s:%d", direccion, puerto))
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("el puerto %d ya lo usa otro programa: probá con -puerto %d", puerto, puerto+1)
+	} else if err != nil {
+		return err
+	}
+	defer oido.Close()
 	return con(carpeta, func(b *web.Base) error {
 		if o.respaldos != "" {
 			b.Carpeta = o.respaldos
@@ -213,10 +237,6 @@ func servir(carpeta string, puerto int, o opciones) error {
 			return err
 		}
 		go s.CuidarBase()
-		direccion := "127.0.0.1"
-		if o.red {
-			direccion = ""
-		}
 		cifrado, aviso, err := o.cifrado(carpeta)
 		if err != nil {
 			return err
@@ -226,10 +246,6 @@ func servir(carpeta string, puerto int, o opciones) error {
 				ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
 		}
 		srv, protocolo := armar(s.Manejador()), "http"
-		oido, err := net.Listen("tcp", srv.Addr)
-		if err != nil {
-			return err
-		}
 		if cifrado != nil {
 			protocolo = "https"
 			var claras net.Listener

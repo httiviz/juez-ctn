@@ -3,7 +3,9 @@ package web
 import (
 	"cmp"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -60,11 +62,16 @@ func (b *Base) RespaldarAhora(motivo string) (string, error) {
 	if err := os.MkdirAll(b.Carpeta, 0o700); err != nil {
 		return "", err
 	}
-	nombre := "juez-" + time.Now().Format("2006-01-02-150405")
 	if motivo != "" {
-		nombre += "-" + motivo
+		motivo = "-" + motivo
 	}
-	ruta := filepath.Join(b.Carpeta, nombre+".db")
+	var ruta string
+	for hora := time.Now(); ; hora = hora.Add(time.Second) { // dos en el mismo segundo no se pisan
+		ruta = filepath.Join(b.Carpeta, "juez-"+hora.Format("2006-01-02-150405")+motivo+".db")
+		if _, err := os.Lstat(ruta); errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+	}
 	if err := b.Respaldar(ruta); err != nil {
 		return "", err
 	}

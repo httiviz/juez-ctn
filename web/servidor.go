@@ -10,7 +10,9 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,7 +56,9 @@ func Nuevo(b *Base) (*Servidor, error) {
 		"hora":    func(ms int64) string { return time.UnixMilli(ms).Format("15:04") },
 		"horaSeg": func(ms int64) string { return time.UnixMilli(ms).Format("15:04:05") },
 		"fecha":   fecha,
-		"campo":   func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02T15:04") },
+		"marcado": func(f url.Values, campo string, n int64) bool {
+			return slices.Contains(f[campo], strconv.FormatInt(n, 10))
+		},
 		"num":     num,
 		"valor":   valor,
 		"mostrar": juez.Mostrar,
@@ -121,8 +125,10 @@ func dict(kv ...any) map[string]any {
 }
 
 func num(f float64) string {
-	return strings.Replace(strconv.FormatFloat(float64(int(f*10+0.5))/10, 'f', -1, 64), ".", ",", 1)
+	return strings.Replace(strconv.FormatFloat(centesimos(f), 'f', -1, 64), ".", ",", 1)
 }
+
+func centesimos(f float64) float64 { return math.Round(f*100) / 100 }
 
 // valor dice cuánto vale un caso: en puntos dentro de una tarea, y si no comparado con los demás.
 func valor(peso, cada float64) string {
@@ -130,7 +136,7 @@ func valor(peso, cada float64) string {
 	if cada > 0 {
 		n *= cada
 	}
-	t := strings.Replace(strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64), ".", ",", 1)
+	t := num(n)
 	switch {
 	case cada == 0:
 		return t
@@ -205,17 +211,20 @@ func (s *Servidor) Manejador() http.Handler {
 	m.HandleFunc("POST /profe/curso/{c}/alumnos", s.con(true, s.sumarAlumnos))
 	m.HandleFunc("POST /profe/curso/{c}/clave", s.con(true, s.claveNuevaPara))
 	m.HandleFunc("POST /profe/curso/{c}/quitar", s.con(true, s.quitarAlumno))
+	m.HandleFunc("POST /profe/curso/{c}/nombre", s.con(true, s.corregirNombre))
 	m.HandleFunc("GET /profe/curso/{c}/resumen", s.con(true, s.resumenCurso))
 	m.HandleFunc("GET /profe/curso/{c}/alumno/{u}", s.con(true, s.resumenAlumno))
 	m.HandleFunc("GET /profe/ejercicios", s.con(true, s.ejercicios))
 	m.HandleFunc("GET /profe/ejercicio/{e}", s.con(true, s.editarEjercicio))
 	m.HandleFunc("POST /profe/ejercicio/{e}", s.con(true, s.guardarEjercicio))
 	m.HandleFunc("POST /profe/ejercicio/{e}/proponer", s.con(true, s.proponerCasos))
+	m.HandleFunc("POST /profe/ejercicio/{e}/borrar", s.con(true, s.borrarEjercicio))
 	m.HandleFunc("GET /profe/nueva", s.con(true, s.nuevaTarea))
 	m.HandleFunc("POST /profe/nueva", s.con(true, s.crearTarea))
 	m.HandleFunc("GET /profe/tarea/{t}", s.con(true, s.tablero))
 	m.HandleFunc("POST /profe/tarea/{t}/reloj", s.con(true, s.reloj))
 	m.HandleFunc("POST /profe/tarea/{t}/publicar", s.con(true, s.publicar))
+	m.HandleFunc("POST /profe/tarea/{t}/cambiar", s.con(true, s.cambiarTarea))
 	m.HandleFunc("POST /profe/tarea/{t}/recorregir", s.con(true, s.recorregir))
 	m.HandleFunc("POST /profe/tarea/{t}/borrar", s.con(true, s.borrarTarea))
 	m.HandleFunc("GET /profe/tarea/{t}/notas.csv", s.con(true, s.planilla))
@@ -271,7 +280,7 @@ func (s *Servidor) con(profe bool, f manejador) http.HandlerFunc {
 			if r.URL.Path == "/" {
 				err = s.portada(w, r)
 			} else {
-				err = s.pagina(w, "entrar", nil, nil)
+				err = s.pagina(w, "entrar", nil, map[string]any{"Volver": destino(r.URL.RequestURI())})
 			}
 			if err != nil {
 				s.error(w, r, nil, err)
@@ -324,17 +333,26 @@ func id(r *http.Request, nombre string) int64 {
 	return n
 }
 
+// texto lee un campo del formulario. max son letras, no bytes: una ñ cuenta como una.
 func texto(r *http.Request, nombre string, max int) string {
-	t := strings.TrimSpace(strings.Map(func(c rune) rune {
+	t := []rune(entero(r, nombre))
+	return string(t[:min(len(t), max)])
+}
+
+// entero lee un campo sin cortarlo: es para lo que cambiaría de sentido si le falta el final.
+func entero(r *http.Request, nombre string) string {
+	return strings.TrimSpace(strings.Map(func(c rune) rune {
 		if unicode.IsControl(c) && c != '\n' && c != '\t' {
 			return -1
 		}
 		return c
-	}, r.FormValue(nombre)))
-	if len(t) > max {
-		return strings.ToValidUTF8(t[:max], "")
-	}
-	return t
+	}, strings.ToValidUTF8(r.FormValue(nombre), "")))
+}
+
+// conTiempo le da más plazo a la respuesta de lo que prueba un programa muchas veces: con la cola
+// llena puede pasar del minuto que tienen las demás.
+func conTiempo(w http.ResponseWriter) {
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Minute))
 }
 
 func limpio(codigo string) string { return strings.Join(strings.Fields(codigo), " ") }

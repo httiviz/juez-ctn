@@ -17,7 +17,7 @@ $(".imprimir")?.addEventListener("click", () => print());
 // ---- reloj: usa la hora del servidor, no la de la PC del laboratorio ----
 const relojes = [...document.querySelectorAll("[data-cierra], [data-abre]")];
 const inicio = performance.now();
-const horaServidor = relojes.length ? Number(relojes[0].dataset.ahora) : 0;
+const horaServidor = Number($("[data-ahora]")?.dataset.ahora || 0);
 const ahora = () => horaServidor + performance.now() - inicio;
 let recargando = false;
 function marcarHora() {
@@ -29,9 +29,18 @@ function marcarHora() {
     if (falta <= 0 && !recargando) {
       recargando = true;
       // Un momento al azar, para que no recarguen los 28 en el mismo instante.
-      Promise.resolve(alTerminar?.()).finally(() => setTimeout(() => location.reload(), 600 + Math.random() * 1500));
+      Promise.resolve(alTerminar?.()).finally(() => setTimeout(recargar, 600 + Math.random() * 1500));
     }
   }
+}
+const pausa = (ms) => new Promise((f) => setTimeout(f, ms));
+// Sin conexión no recarga: se perdería lo que hay en la pantalla y quedaría la página de error.
+async function recargar() {
+  for (;;) {
+    try { if ((await fetch("/salud", { signal: AbortSignal.timeout(5000) })).ok) break; } catch { /* todavía no volvió */ }
+    await pausa(3000);
+  }
+  location.reload();
 }
 let alTerminar = null;
 if (relojes.length) { marcarHora(); setInterval(marcarHora, 250); }
@@ -121,33 +130,46 @@ function trabajar() {
   });
 
   // Guardado: al servidor cada vez que para de escribir, y en esta PC si no hay conexión.
-  let pendiente = 0, enviando = false, cambio = 0;
+  let pendiente = 0, enviando = null, cambio = 0;
   const avisar = (t, mal) => { guardado.textContent = t; guardado.classList.toggle("mal", Boolean(mal)); };
-  async function guardar() {
+  const despues = (ms) => { clearTimeout(pendiente); pendiente = setTimeout(guardar, ms); };
+  // Quedó arriba lo que había en esa versión. Si después se siguió escribiendo, falta subir eso.
+  const alDia = (version) => { if (cambio === version) { cambio = 0; localStorage.removeItem(llave); } };
+  function guardar() { // de a uno: si dos se cruzan, el más viejo puede pisar al más nuevo
     clearTimeout(pendiente);
-    if (enviando || !cambio) return;
-    enviando = true;
+    if (!cambio) return enviando;
+    return enviando ??= subir().finally(() => { enviando = null; });
+  }
+  async function subir() {
     const version = cambio;
     try {
-      const r = await fetch(`${rutaEj}/borrador`, { method: "POST", body: cuerpo(), ...parte });
+      const r = await fetch(`${rutaEj}/borrador`, { method: "POST", body: cuerpo(), signal: AbortSignal.timeout(15000), ...parte });
       if (r.ok) {
-        if (cambio === version) { cambio = 0; localStorage.removeItem(llave); }
+        alDia(version);
         avisar("Guardado " + new Date().toLocaleTimeString("es-PY", { hour: "2-digit", minute: "2-digit" }));
-      } else { avisar(await r.text(), true); if (r.status === 403) cambio = 0; }
+        if (cambio) despues(1200);
+      } else {
+        avisar(await r.text(), true);
+        if (r.status === 403) cambio = 0; // terminó el tiempo
+        else if (r.status !== 400) despues(5000); // se cortó la sesión o falló el servidor: se arregla sin volver a escribir
+        else if (cambio !== version) despues(1200);
+      }
     } catch {
       avisar("Sin conexión. Seguí escribiendo: se guarda en esta PC", true);
-      pendiente = setTimeout(guardar, 3000);
+      despues(3000);
     }
-    enviando = false;
-    if (cambio && cambio !== version) pendiente = setTimeout(guardar, 1200);
   }
   function cambiar() {
     cambio++;
     pintar();
-    try { localStorage.setItem(llave, JSON.stringify({ l: lenguaje(), c: codigo.value, h: Date.now() })); } catch { /* sin lugar */ }
-    clearTimeout(pendiente);
-    pendiente = setTimeout(guardar, 1200);
+    // Con la hora del servidor: en el laboratorio hay PC con el reloj mal puesto.
+    try { localStorage.setItem(llave, JSON.stringify({ l: lenguaje(), c: codigo.value, h: ahora() })); } catch { /* sin lugar */ }
+    despues(1200);
   }
+  // Si cambia de ejercicio o cierra antes de que se guarde solo, se manda igual.
+  addEventListener("pagehide", () => {
+    if (cambio) fetch(`${rutaEj}/borrador`, { method: "POST", body: cuerpo(), keepalive: true, ...parte }).catch(() => {});
+  });
   codigo.addEventListener("input", cambiar);
   let anterior = lenguaje();
   for (const r of mesa.querySelectorAll("[type=radio][name=lenguaje]")) r.addEventListener("change", () => {
@@ -169,22 +191,27 @@ function trabajar() {
 
   async function esperar(id) {
     for (;;) {
-      await new Promise((f) => setTimeout(f, 600));
+      await pausa(600);
       try {
-        const r = await fetch(`/entrega/${id}`, parte);
-        if (!r.ok) continue;
+        const r = await fetch(`/entrega/${id}`, { signal: AbortSignal.timeout(15000), ...parte });
+        if (r.status === 401 || r.status === 404) { mostrar(await r.text()); return; }
+        if (!r.ok) { await pausa(2000); continue; }
         resultado.innerHTML = await r.text();
         if (r.headers.get("X-Estado") !== "cola") { marcarLineas(); return; }
       } catch { /* se sigue intentando */ }
     }
   }
   boton?.addEventListener("click", async () => {
+    if (boton.disabled) return;
     boton.disabled = true;
     try {
-      const r = await fetch(`${rutaEj}/entregar`, { method: "POST", body: cuerpo(), ...parte });
-      if (r.ok) { cambio = 0; localStorage.removeItem(llave); avisar(""); await esperar(await r.text()); }
-      else mostrar(await r.text());
-    } catch { mostrar("No hay conexión con el juez. Tu código está a salvo en esta PC: probá de nuevo en unos segundos."); }
+      clearTimeout(pendiente);
+      await enviando;
+      const version = cambio;
+      const r = await fetch(`${rutaEj}/entregar`, { method: "POST", body: cuerpo(), signal: AbortSignal.timeout(20000), ...parte });
+      if (r.ok) { alDia(version); avisar(""); if (cambio) despues(1200); await esperar(await r.text()); }
+      else { mostrar(await r.text()); if (cambio) despues(1200); }
+    } catch { mostrar("No hay conexión con el juez. Tu código está a salvo en esta PC: probá de nuevo en unos segundos."); if (cambio) despues(3000); }
     boton.disabled = false;
   });
   function mostrar(texto) {
@@ -195,7 +222,8 @@ function trabajar() {
   }
   const previa = $(".informe", resultado);
   if (previa?.dataset.estado === "cola") esperar(previa.dataset.id);
-  alTerminar = guardar;
+  // Lo que se esté subiendo puede ser de hace un rato: se espera, y se sube lo último. Con un tope, por si no hay red.
+  alTerminar = () => Promise.race([(async () => { await enviando; await guardar(); })(), pausa(4500)]);
 
   // Durante un examen: señal de vida, y aviso si sale de la pestaña.
   if (mesa.dataset.examen) {

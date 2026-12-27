@@ -146,6 +146,7 @@ var torturas = []tortura{
 	// ---- costumbres de Dev-C++ ----
 	{"system pause", "doble", stdio + "#include <stdlib.h>\nint main() { int n; system(\"cls\"); system(\"color 0A\"); scanf(\"%d\", &n); printf(\"%d\\n\", 2 * n); system(\"pause\"); return 0; }", "bien", "", 0},
 	{"conio", "doble", stdio + "#include <conio.h>\nint main() { int n; clrscr(); scanf(\"%d\", &n); printf(\"%d\\n\", 2 * n); getch(); return 0; }", "bien", "", 0},
+	{"windows.h trae stdlib", "doble", stdio + "#include <windows.h>\nint main() { int n; system(\"cls\"); scanf(\"%d\", &n); printf(\"%d\\n\", 2 * n); system(\"pause\"); return 0; }", "bien", "", 0},
 	{"windows.h", "doble", stdio + "#include <windows.h>\nint main() { int n; SetConsoleOutputCP(65001); scanf(\"%d\", &n); Sleep(3000); printf(\"%d\\n\", 2 * n); return 0; }", "bien", "", 0},
 	{"dormir un rato", "doble", stdio + "#include <unistd.h>\nint main() { int n; scanf(\"%d\", &n); sleep(4); usleep(900000); sleep(3); printf(\"%d\\n\", 2 * n); return 0; }", "bien", "", 0},
 	{"stricmp", "constrcmp", stdio + "#include <string.h>\nint main() { char a[9], b[9]; scanf(\"%s %s\", a, b); if (stricmp(a, b) == 0) printf(\"iguales\"); }", "roto", "Windows", 3},

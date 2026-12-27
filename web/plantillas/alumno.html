@@ -29,7 +29,7 @@
 {{template "pie"}}{{end}}
 
 {{define "trabajar"}}{{template "cabeza" dict "Titulo" .Ejercicio.Titulo "Clase" "ancha" "Yo" .Yo}}
-<div class="mesa{{if .Respuesta}} corta{{end}}" data-tarea="{{.Tarea.ID}}" data-ejercicio="{{.Ejercicio.ID}}" data-yo="{{.Yo.ID}}" data-hora="{{.Borrador.Hora}}"
+<div class="mesa{{if .Respuesta}} corta{{end}}" data-tarea="{{.Tarea.ID}}" data-ejercicio="{{.Ejercicio.ID}}" data-yo="{{.Yo.ID}}" data-hora="{{.Borrador.Hora}}" data-ahora="{{ahora}}"
      {{if and .Tarea.Examen .Tarea.Abierta (not .Yo.Profe)}}data-examen="1"{{end}}>
   <section class="consigna">
     <p class="migas"><a href="/tarea/{{.Tarea.ID}}">{{.Tarea.Titulo}}</a></p>

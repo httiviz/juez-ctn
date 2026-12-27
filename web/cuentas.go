@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const vueltas = 210_000
@@ -217,15 +218,30 @@ func nombreDeUsuario(nombre string) string {
 // CrearUsuario devuelve el usuario y la clave generados. usuario puede venir vacío.
 func (b *Base) CrearUsuario(nombre, usuario string, profe bool, curso int64) (string, string, error) {
 	nombre = strings.Join(strings.Fields(nombre), " ")
-	if nombre == "" || len(nombre) > 120 {
+	if nombre == "" || utf8.RuneCountInString(nombre) > maxNombre {
 		return "", "", errors.New("el nombre está vacío o es demasiado largo")
 	}
+	clave := claveNueva()
+	cifrada := cifrarClave(clave)
+	err := b.junto(func(tx *sql.Tx) (err error) {
+		usuario, err = agregarUsuario(tx, nombre, usuario, cifrada, profe, curso)
+		return err
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return usuario, clave, nil
+}
+
+const maxNombre = 120
+
+// agregarUsuario devuelve el usuario que quedó. La clave ya viene cifrada: cifrarla tarda, y mientras
+// dura una transacción nadie más puede usar la base.
+func agregarUsuario(tx *sql.Tx, nombre, usuario, cifrada string, profe bool, curso int64) (string, error) {
 	base := usuario
 	if base == "" {
 		base = nombreDeUsuario(nombre)
 	}
-	clave := claveNueva()
-	cifrada := cifrarClave(clave)
 	var cursoID any
 	if curso > 0 {
 		cursoID = curso
@@ -234,19 +250,19 @@ func (b *Base) CrearUsuario(nombre, usuario string, profe bool, curso int64) (st
 		u := base
 		if i > 1 {
 			if usuario != "" {
-				return "", "", fmt.Errorf("el usuario %s ya existe", usuario)
+				return "", fmt.Errorf("el usuario %s ya existe", usuario)
 			}
 			u = fmt.Sprint(base, i)
 		}
-		r, err := b.db.Exec("INSERT INTO usuarios (nombre, usuario, clave, profe, curso_id) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", nombre, u, cifrada, profe, cursoID)
+		r, err := tx.Exec("INSERT INTO usuarios (nombre, usuario, clave, profe, curso_id) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", nombre, u, cifrada, profe, cursoID)
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		if n, _ := r.RowsAffected(); n == 1 {
-			return u, clave, nil
+			return u, nil
 		}
 	}
-	return "", "", fmt.Errorf("no encontré un usuario libre para %s", nombre)
+	return "", fmt.Errorf("no encontré un usuario libre para %s", nombre)
 }
 
 // HayProfe dice si ya se creó la primera cuenta.
@@ -320,7 +336,7 @@ func (s *Servidor) entrar(w http.ResponseWriter, r *http.Request) error {
 	mostrar := func(codigo int, error string) error {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(codigo)
-		return s.pagina(w, "entrar", nil, map[string]any{"Usuario": usuario, "Error": error})
+		return s.pagina(w, "entrar", nil, map[string]any{"Usuario": usuario, "Error": error, "Volver": destino(r.FormValue("volver"))})
 	}
 	quien := usuario + " " + ip(r)
 	if s.intentos.frenado(quien) {
@@ -344,8 +360,16 @@ func (s *Servidor) entrar(w http.ResponseWriter, r *http.Request) error {
 	}
 	http.SetCookie(w, &http.Cookie{Name: galleta, Value: valor, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: int(duraSesion.Seconds())})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, destino(r.FormValue("volver")), http.StatusSeeOther)
 	return nil
+}
+
+// destino es la página que se quería ver antes de entrar, y solo si es de este sitio.
+func destino(ruta string) string {
+	if len(ruta) < 2 || len(ruta) > 300 || ruta[0] != '/' || ruta[1] == '/' || strings.ContainsFunc(ruta, func(c rune) bool { return c == '\\' || c <= ' ' }) {
+		return "/"
+	}
+	return ruta
 }
 
 func (s *Servidor) salir(w http.ResponseWriter, r *http.Request) error {

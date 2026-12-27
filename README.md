@@ -38,13 +38,17 @@ Si tenés un certificado de verdad, usá `-certificado` y `-llave`. Con `-sin-ci
 
 ## Tomar un examen
 
-1. **Cursos:** creá el curso, pegá la lista (un alumno por renglón) e imprimí la hoja de claves.
+1. **Cursos:** creá el curso, pegá la lista (un alumno por renglón, o copiada de una planilla) e imprimí la hoja de claves.
+   Quien ya estaba no se repite. Si quitaste a alguien por error, sumalo con el mismo nombre y recupera su cuenta y sus entregas.
 2. **Ejercicios:** usá los que vienen (básicos y 11 sacados de exámenes, pruebas y guías reales) o cargá uno. Pegá el enunciado y tu solución y tocá **Proponer casos**: salen de
    correr tu programa, así que revisá que cada resultado sea lo que pide el enunciado. No se guarda nada hasta que vos lo guardes.
 3. **Nueva tarea, Examen:** elegí curso, ejercicios, puntos y duración.
 4. Durante el examen, el tablero muestra quién está conectado, qué entregó y si salió de la pestaña.
 5. Al terminar, se entrega sola la última versión guardada de cada uno.
-6. Revisá, corregí a mano lo que haga falta y tocá **Publicar las notas**.
+6. Revisá, corregí a mano lo que haga falta y tocá **Publicar las notas**. Si después sumás minutos, las notas se ocultan
+   hasta que las publiques otra vez.
+
+En **Más opciones** de la tarea se cambian el título y cuánto vale cada ejercicio, también con entregas hechas.
 
 En **Cursos**, «Qué les cuesta» dice en qué temas falla el curso, a quiénes y en qué casos. Los temas se escriben en
 cada ejercicio, separados por comas.
@@ -55,7 +59,7 @@ Hacé antes una práctica corta con el mismo curso, así se prueban las claves y
 
 Cada profe ve solo sus cursos y sus tareas. Desde la página del curso o de la tarea se suma a otro. Los ejercicios que
 vienen con el juez los ven todos y no se modifican: al cambiar uno queda una copia propia, que puede reemplazar al
-original en tus tareas. Los tuyos se comparten solo si marcás la casilla, y quien los usa se lleva una copia.
+original en tus tareas. Los tuyos se comparten solo si marcás la casilla, y quien los usa se lleva una copia. Se pueden borrar mientras no estén en una tarea.
 
 **Registro** dice quién cambió cada nota, clave, horario o caso, y cuándo. La página no lo puede borrar, pero quien
 tenga acceso a la máquina del servidor sí puede tocar los archivos.
@@ -129,7 +133,8 @@ textos que aparecen en el código del alumno, para dar justo con esas condicione
 enunciado pone límites, escribilos en `datos:`: si no, el juez los deduce de tus casos.
 
 **Si falla el juez** y no la entrega, se reintenta solo hasta 5 veces, esperando cada vez más. A nadie se le pone
-cero por eso. Lo que quede sin corregir se vuelve a probar al encender.
+cero por eso. Si la máquina no puede abrir contenedores, las entregas esperan sin gastar intentos. Lo que quede sin corregir
+se vuelve a probar al encender. Con los mismos datos se puede encender un solo juez a la vez.
 
 Al encender el juez, los archivos nuevos de `ejercicios/` entran solos a una base que ya existe. Los modificados, no, salvo los temas si faltaban.
 

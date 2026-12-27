@@ -488,6 +488,15 @@ var topeProcesador = map[string]time.Duration{"c": 9 * time.Second, "python": 24
 
 const topeReloj = 45 * time.Second
 
+// arranqueMayor es lo más que puede tardar un programa solo en arrancar, aun en Python y en una computadora
+// lenta. Sin este tope, si la solución hace siempre la misma cuenta larga parecería que todo es arranque.
+const arranqueMayor = 150 * time.Millisecond
+
+// esPesado dice si la solución del profe, sin contar lo que tarda en arrancar, también hace una cuenta larga.
+func esPesado(gasto, gastoProfe, arranques, tope time.Duration) bool {
+	return gasto < 5*gastoProfe && gastoProfe-arranques > tope/3
+}
+
 // cargada dice si la máquina está tan ocupada que un programa que no hace nada también tarda.
 func cargada(b *caja) bool {
 	res, err := b.pedir(pedido{Args: []string{"/usr/bin/true"}, Alumno: true, limites: limCorrer})
@@ -511,7 +520,7 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	var usados []*Caso
 	saltados, tope := 0, topeProcesador[ent.Lenguaje]
 	var gasto, reloj, gastoProfe time.Duration // reloj: solo lo que tarda la entrega, no la solución
-	menosProfe := time.Hour                    // lo que tarda la solución solo en arrancar
+	menosProfe := arranqueMayor                // lo que tarda la solución solo en arrancar
 	probar := func(casos []*Caso) (bool, error) {
 		casos = slices.Clone(casos)
 		// De menor a mayor: si algo falla, se muestra el ejemplo más simple.
@@ -597,7 +606,7 @@ func repasar(b *caja, e *Ejercicio, ent Entrega, comandos map[string]comando) (r
 	case len(usados)+saltados == 0:
 		rc.Texto = "Repaso: con este ejercicio no se pueden inventar datos"
 	case saltados == 0:
-	case gasto > tope && gasto < 5*gastoProfe && gastoProfe-menosProfe*time.Duration(len(usados)) > tope/3:
+	case gasto > tope && esPesado(gasto, gastoProfe, menosProfe*time.Duration(len(usados)), tope):
 		// La solución del profe también hace una cuenta larga: no es un defecto de la entrega.
 		rc.Texto = fmt.Sprintf("Repaso con %d datos nuevos de %d: el ejercicio es pesado", len(usados), len(usados)+saltados)
 	default: // no se aprueba lo que no se llegó a probar

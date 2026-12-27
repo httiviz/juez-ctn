@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"juez-ctn/juez"
@@ -97,6 +99,22 @@ type Base struct {
 	Carpeta string // donde van los respaldos
 }
 
+// Reservar evita que dos jueces usen la misma carpeta a la vez. Se suelta sola si el proceso muere.
+func Reservar(carpeta string) (io.Closer, error) {
+	f, err := os.OpenFile(filepath.Join(carpeta, "juez.en-uso"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("ya hay un juez encendido con los datos de %s", carpeta)
+		}
+		return nil, err
+	}
+	return f, nil
+}
+
 // Abrir abre o crea la base de datos.
 func Abrir(ruta string) (*Base, error) {
 	// Tiene claves cifradas y notas: la lee solo quien enciende el juez. SQLite les pone el mismo permiso a sus archivos auxiliares.
@@ -126,18 +144,24 @@ func Abrir(ruta string) (*Base, error) {
 			return nil, fmt.Errorf("no se pudo respaldar la base antes de actualizarla: %w", err)
 		}
 	}
-	if _, err := db.Exec(esquema); err != nil {
+	// Todo junto o nada: si se corta la luz en el medio, la próxima vez empieza de cero.
+	if err := b.junto(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(esquema); err != nil {
+			return err
+		}
+		for _, c := range columnasNuevas {
+			if _, err := tx.Exec("ALTER TABLE " + c); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+				return err
+			}
+		}
+		if vieja {
+			_, err := tx.Exec(repartir)
+			return err
+		}
+		return nil
+	}); err != nil {
+		db.Close()
 		return nil, fmt.Errorf("base %s: %w", ruta, err)
-	}
-	for _, c := range columnasNuevas {
-		if _, err := db.Exec("ALTER TABLE " + c); err != nil && !strings.Contains(err.Error(), "duplicate column") {
-			return nil, fmt.Errorf("base %s: %w", ruta, err)
-		}
-	}
-	if vieja {
-		if _, err := db.Exec("BEGIN;" + repartir + "COMMIT"); err != nil {
-			return nil, fmt.Errorf("base %s: %w", ruta, err)
-		}
 	}
 	return b, nil
 }

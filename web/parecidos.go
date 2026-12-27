@@ -43,9 +43,6 @@ func piezas(codigo, lenguaje string) []pieza {
 	if re == nil { // una respuesta escrita no se compara
 		return nil
 	}
-	if re == nil {
-		return nil
-	}
 	var r []pieza
 	linea, hasta := 1, 0
 	for _, m := range re.FindAllStringIndex(codigo, -1) {

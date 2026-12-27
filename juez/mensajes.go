@@ -298,13 +298,21 @@ func leerPython(texto string) (Aviso, bool) {
 	if m := rePyLin.FindAllStringSubmatch(texto, -1); m != nil {
 		a.Linea, _ = strconv.Atoi(m[len(m)-1][1])
 	}
+	escrita := "" // en los errores de escritura, Python la copia arriba de la flecha
+	if i := len(lineas) - 3; i > 0 && strings.Trim(lineas[i+1], " ^~") == "" {
+		escrita = lineas[i]
+	}
+	if dice, ayuda, ok := explicarPython(tipo, detalle, escrita); ok {
+		if a.Texto, a.Ayuda = dice, ayuda; tipo == "SyntaxError" {
+			a.Texto = "error de escritura: " + dice
+		}
+		return a, true
+	}
 	switch tipo {
 	case "SyntaxError":
 		a.Texto = "error de escritura: " + detalle
-	case "IndentationError", "TabError":
-		a.Texto = "la sangría no coincide: revisá los espacios al principio de la línea"
-	case "IndexError":
-		a.Texto = "usás una posición que no existe en la lista o el texto"
+	case "AssertionError":
+		a.Texto = "no se cumplió un assert"
 	case "ZeroDivisionError":
 		a.Texto = "dividís por cero"
 	case "RecursionError":
@@ -348,7 +356,7 @@ var frasesFijas = []string{
 	"malloc no te dio la memoria y usás el puntero igual", "corrés los bits más lugares de los que tiene el número",
 	"usás una variable que no tiene un valor inicial", "guardás algo en un lugar donde no entra",
 	"una función termina sin devolver nada", "escribiste un archivo demasiado grande",
-	"usás una posición que no existe en la lista o el texto", "pedís más datos de los que se escriben", "usás demasiada memoria",
+	posicionQueNoHay, "no se cumplió un assert", "pedís más datos de los que se escriben", "usás demasiada memoria",
 }
 
 var frasesConValor = [][2]string{
@@ -357,6 +365,13 @@ var frasesConValor = [][2]string{
 	{"no se cumplió assert(", "no se cumplió un assert"},
 	{"mal uso de la memoria (", "mal uso de la memoria"},
 	{"el programa se cortó por una señal", "el programa se cortó por un error"},
+	{"int() no puede convertir ", "int() recibió algo que no es un número entero"},
+	{"float() no puede convertir ", "float() recibió algo que no es un número"},
+	{"no se puede unir ", "mezclás tipos distintos, como un texto y un número"},
+	{"no se puede hacer ", "mezclás tipos distintos, como un texto y un número"},
+	{"no se puede comparar ", "mezclás tipos distintos, como un texto y un número"},
+	{"usás max() con una lista vacía", "usás max() o min() con una lista vacía"},
+	{"usás min() con una lista vacía", "usás max() o min() con una lista vacía"},
 }
 
 func init() {

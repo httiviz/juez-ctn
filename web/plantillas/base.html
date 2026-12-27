@@ -42,7 +42,7 @@
   <h1>Entrá al juez</h1>
   <p>Con el usuario y la clave que te dio tu profe.</p>
   {{with .Error}}<p class="alerta" role="alert">{{.}}</p>{{end}}
-  <form method="post" action="/entrar">
+  <form method="post" action="/entrar">{{with .Volver}}<input type="hidden" name="volver" value="{{.}}">{{end}}
     <label>Usuario <input name="usuario" value="{{.Usuario}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
     <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
     <button>Entrar</button>

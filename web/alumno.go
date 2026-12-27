@@ -55,13 +55,21 @@ func (s *Servidor) inicio(w http.ResponseWriter, r *http.Request, u *Usuario) er
 	return s.pagina(w, "inicio", u, map[string]any{"Ahora": ahoraMismo, "Despues": despues, "Antes": antes})
 }
 
-// mejores devuelve la mejor entrega de cada alumno en cada ejercicio.
+// livianas trae las entregas de una tarea sin el código ni el detalle del resultado, que son casi todo
+// lo que pesan. usuario 0: las de todos.
+func (s *Servidor) livianas(tarea, usuario int64) ([]Entrega, error) {
+	return filas(s.base, func(e *Entrega) []any {
+		return []any{&e.ID, &e.UsuarioID, &e.EjercicioID, &e.Hora, &e.Estado, &e.Pasados, &e.Total, &e.Gano, &e.Peso}
+	}, `SELECT id, usuario_id, ejercicio_id, hora, estado, pasados, total, gano, peso FROM entregas
+	  WHERE tarea_id = ?1 AND (?2 = 0 OR usuario_id = ?2) ORDER BY id`, tarea, usuario)
+}
+
+// mejores devuelve la mejor entrega de cada alumno en cada ejercicio, completa.
 func (s *Servidor) mejores(tarea, usuario int64) (map[[2]int64]*Entrega, error) {
-	consulta, args := verEntregas+"WHERE tarea_id = ?", []any{tarea}
-	if usuario > 0 {
-		consulta, args = consulta+" AND usuario_id = ?", append(args, usuario)
+	es, err := s.livianas(tarea, usuario)
+	if err != nil {
+		return nil, err
 	}
-	es, err := filas(s.base, (*Entrega).campos, consulta+" ORDER BY id", args...)
 	r := map[[2]int64]*Entrega{}
 	for i := range es {
 		e := &es[i]
@@ -69,7 +77,18 @@ func (s *Servidor) mejores(tarea, usuario int64) (map[[2]int64]*Entrega, error) 
 			r[k] = e
 		}
 	}
-	return r, err
+	for k, e := range r {
+		entera, err := una(s.base, (*Entrega).campos, verEntregas+"WHERE id = ?", e.ID)
+		if err != nil {
+			return nil, err
+		}
+		if entera == nil { // borraron la tarea recién
+			delete(r, k)
+			continue
+		}
+		r[k] = entera
+	}
+	return r, nil
 }
 
 func puntos(e *Ejercicio, en *Entrega) float64 {
@@ -334,18 +353,15 @@ func (s *Servidor) entregar(w http.ResponseWriter, r *http.Request, u *Usuario) 
 		return err
 	}
 	// Una entrega por vez y por alumno: nadie puede llenar la cola y hacer esperar al resto.
-	previa, err := una(s.base, (*Entrega).campos, verEntregas+"WHERE usuario_id=? AND tarea_id=? AND estado='cola' LIMIT 1", u.ID, t.ID)
+	res, err := s.base.db.Exec(`INSERT INTO entregas (usuario_id, tarea_id, ejercicio_id, lenguaje, codigo, hora) SELECT ?1,?2,?3,?4,?5,?6
+	  WHERE NOT EXISTS (SELECT 1 FROM entregas WHERE usuario_id = ?1 AND tarea_id = ?2 AND estado = 'cola')`, u.ID, t.ID, e.ID, lenguaje, codigo, ahora())
 	if err != nil {
 		return err
 	}
-	if previa != nil {
+	if entraron, _ := res.RowsAffected(); entraron == 0 {
 		return falla{http.StatusTooManyRequests, "Todavía se está corrigiendo tu entrega anterior. Esperá unos segundos."}
 	}
-	n, err := s.base.hacer("INSERT INTO entregas (usuario_id, tarea_id, ejercicio_id, lenguaje, codigo, hora) VALUES (?,?,?,?,?,?)",
-		u.ID, t.ID, e.ID, lenguaje, codigo, ahora())
-	if err != nil {
-		return err
-	}
+	n, _ := res.LastInsertId()
 	s.cola.avisar()
 	w.WriteHeader(http.StatusCreated)
 	fmt.Fprint(w, n)
@@ -517,7 +533,7 @@ func (s *Servidor) tabla(w http.ResponseWriter, r *http.Request, u *Usuario) err
 	if err != nil {
 		return err
 	}
-	entregas, err := filas(s.base, (*Entrega).campos, verEntregas+"WHERE tarea_id = ? ORDER BY id", t.ID)
+	entregas, err := s.livianas(t.ID, 0)
 	if err != nil {
 		return err
 	}

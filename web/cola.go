@@ -15,11 +15,13 @@ import (
 // La cola vive en la base: una entrega se guarda antes de corregirse y, si el servidor se
 // apaga en el medio, al volver a prender sigue por donde iba.
 type cola struct {
-	base    *Base
-	timbre  chan struct{}
-	mu      sync.Mutex
-	enCurso map[int64]bool      // entregas que se están corrigiendo ahora
-	espera  map[int64]time.Time // las que fallaron: hasta cuándo no se vuelven a probar
+	base     *Base
+	timbre   chan struct{}
+	mu       sync.Mutex
+	enCurso  map[int64]bool      // entregas que se están corrigiendo ahora
+	espera   map[int64]time.Time // las que fallaron: hasta cuándo no se vuelven a probar
+	seguidas map[int64]int       // cuántas veces seguidas falló cada una, aunque haya sido por la máquina
+	ronda    int                 // cambia cada vez que se manda a corregir todo de nuevo
 
 	// Las pruebas los cambian para simular fallas de la máquina.
 	corrige  func(*juez.Ejercicio, juez.Entrega) (*juez.Resultado, error)
@@ -28,7 +30,7 @@ type cola struct {
 }
 
 func nuevaCola(b *Base) *cola {
-	return &cola{base: b, timbre: make(chan struct{}, 1), enCurso: map[int64]bool{}, espera: map[int64]time.Time{},
+	return &cola{base: b, timbre: make(chan struct{}, 1), enCurso: map[int64]bool{}, espera: map[int64]time.Time{}, seguidas: map[int64]int{},
 		corrige: juez.Corregir, responde: juez.Responde,
 		esperas: []time.Duration{time.Second, 3 * time.Second, 8 * time.Second, 15 * time.Second}}
 }
@@ -61,6 +63,17 @@ func (c *cola) avisar() {
 	}
 }
 
+// repetir vuelve a poner entregas en la cola. Las que se están corrigiendo en este momento usan los
+// casos de antes: lo que salga de ellas no vale y se corrigen otra vez.
+func (c *cola) repetir(poner func() error) error {
+	c.mu.Lock()
+	c.ronda++
+	err := poner()
+	c.mu.Unlock()
+	c.avisar()
+	return err
+}
+
 func (c *cola) trabajar() {
 	for {
 		e := c.tomar()
@@ -81,6 +94,8 @@ func (c *cola) trabajar() {
 		if espera > 0 { // las demás no esperan: el turno pasa a la que sigue
 			c.espera[e.ID] = time.Now().Add(espera)
 			time.AfterFunc(espera+time.Millisecond, c.avisar)
+		} else {
+			delete(c.seguidas, e.ID)
 		}
 		c.mu.Unlock()
 	}
@@ -110,6 +125,9 @@ func (c *cola) tomar() *Entrega {
 
 // corregir devuelve un error solo si falló el juez, nunca por lo que haya hecho el alumno.
 func (c *cola) corregir(e *Entrega) error {
+	c.mu.Lock()
+	ronda := c.ronda
+	c.mu.Unlock()
 	ej, err := c.base.ejercicio(e.EjercicioID)
 	if err != nil {
 		return err
@@ -129,27 +147,35 @@ func (c *cola) corregir(e *Entrega) error {
 	if err != nil {
 		return err
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ronda != c.ronda { // sigue en la cola
+		return nil
+	}
 	_, err = c.base.hacer("UPDATE entregas SET estado='lista', resultado=?, pasados=?, total=?, gano=?, peso=? WHERE id=?", string(b), r.Pasados, r.Total, r.Gano, r.Peso, e.ID)
 	return err
 }
 
 // reintentar anota la falla y dice cuánto esperar. No se le pone cero a nadie por esto. Si el juez
-// no puede ni abrir un contenedor, el problema es de la máquina: la entrega sigue esperando.
+// no puede ni abrir un contenedor, el problema es de la máquina: ese intento no cuenta. Se pregunta en
+// cada falla y no solo en la última, porque la máquina puede volver justo antes de preguntar.
 func (c *cola) reintentar(e *Entrega, falla error) time.Duration {
-	var intentos int
-	if err := c.base.db.QueryRow("SELECT intentos FROM entregas WHERE id = ?", e.ID).Scan(&intentos); err != nil {
-		log.Print("cola: ", err)
-	}
-	log.Printf("entrega %d, intento %d: %v", e.ID, intentos+1, falla)
+	c.mu.Lock()
+	seguidas := c.seguidas[e.ID]
+	c.seguidas[e.ID]++
+	c.mu.Unlock()
 	ultimo := len(c.esperas)
-	espera := c.esperas[min(intentos, ultimo-1)]
+	espera := c.esperas[min(seguidas, ultimo-1)]
 	espera += rand.N(espera/2 + 1) // para que no vuelvan todas juntas
-	if intentos >= ultimo && c.responde() != nil {
+	if err := c.responde(); err != nil {
+		log.Printf("entrega %d, sigue esperando: %v. La máquina no puede corregir: %v", e.ID, falla, err)
 		return espera
 	}
-	if _, err := c.base.hacer("UPDATE entregas SET intentos = intentos + 1, estado = CASE WHEN intentos >= ? THEN 'falla' ELSE 'cola' END WHERE id = ?", ultimo, e.ID); err != nil {
+	var intentos int
+	if err := c.base.db.QueryRow("UPDATE entregas SET intentos = intentos + 1, estado = CASE WHEN intentos >= ? THEN 'falla' ELSE 'cola' END WHERE id = ? RETURNING intentos", ultimo, e.ID).Scan(&intentos); err != nil {
 		log.Print("cola: ", err)
 	}
+	log.Printf("entrega %d, intento %d: %v", e.ID, intentos, falla)
 	return espera
 }
 
@@ -190,7 +216,7 @@ func (s *Servidor) recogerTarea(t *Tarea) error {
 		lenguaje, codigo string
 	}
 	ps, err := filas(s.base, func(p *pendiente) []any { return []any{&p.u, &p.e, &p.lenguaje, &p.codigo} }, `
-	  SELECT b.usuario_id, b.ejercicio_id, b.lenguaje, b.codigo FROM borradores b WHERE b.tarea_id = ? AND NOT EXISTS (
+	  SELECT b.usuario_id, b.ejercicio_id, b.lenguaje, b.codigo FROM borradores b JOIN usuarios u ON u.id = b.usuario_id AND NOT u.profe WHERE b.tarea_id = ? AND NOT EXISTS (
 	    SELECT 1 FROM entregas e WHERE e.usuario_id=b.usuario_id AND e.tarea_id=b.tarea_id AND e.ejercicio_id=b.ejercicio_id AND e.codigo=b.codigo)`, t.ID)
 	if err != nil {
 		return err

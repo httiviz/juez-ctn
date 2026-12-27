@@ -1,6 +1,7 @@
 /* Lo poco de Windows que se usa en clase: colores, acentos y esperas. No hace nada. */
 #pragma once
 #pragma GCC system_header
+#include <stdlib.h> /* el de verdad también lo trae: con él solo anda system("cls") */
 #define JUEZ_NADA static inline __attribute__((unused))
 typedef int BOOL;
 typedef unsigned long DWORD;
