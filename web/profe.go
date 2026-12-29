@@ -543,9 +543,6 @@ func (s *Servidor) nuevaTarea(w http.ResponseWriter, r *http.Request, u *Usuario
 }
 
 func (s *Servidor) crearTarea(w http.ResponseWriter, r *http.Request, u *Usuario) error {
-	if err := r.ParseForm(); err != nil {
-		return mal("El formulario llegó incompleto.")
-	}
 	titulo, tipo := texto(r, "titulo", 120), r.FormValue("tipo")
 	minutos, _ := strconv.Atoi(r.FormValue("minutos"))
 	abre, cierra := ahora(), int64(0)
@@ -554,7 +551,9 @@ func (s *Servidor) crearTarea(w http.ResponseWriter, r *http.Request, u *Usuario
 		if err != nil {
 			return s.formularioTarea(w, r, u, "Elegí el día y la hora en que empieza.")
 		}
-		abre = t.UnixMilli()
+		if abre = t.UnixMilli(); abre < ahora()-60_000 {
+			return s.formularioTarea(w, r, u, "Esa hora ya pasó: elegí otra, o que empiece ahora.")
+		}
 	}
 	switch {
 	case titulo == "":

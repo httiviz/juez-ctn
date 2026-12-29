@@ -75,7 +75,8 @@ func cumple(e *Ejercicio, exige string, fi *ficha, codigo string) (bool, string)
 		ok := slices.ContainsFunc(fi.Funciones, func(f funcionReal) bool { return enUso(f) && fi.alcanza(f.Nombre)[f.Nombre] })
 		return ok, siFalla(ok, "no encontré ninguna función que se llame a sí misma")
 	case strings.HasPrefix(exige, "variables globales"):
-		return len(fi.Globales) > 0, "no encontré ninguna variable declarada afuera de las funciones"
+		ok := len(fi.Globales) > 0
+		return ok, siFalla(ok, "no encontré ninguna variable declarada afuera de las funciones")
 	}
 	limpio := limpiarC(codigo)
 	for _, f := range strings.Split(exige, "|") {

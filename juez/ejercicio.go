@@ -729,6 +729,9 @@ func (c *Caso) leerSalida(resto string) error {
 					ctl.Nombres = append(ctl.Nombres, n)
 				}
 			}
+			if len(ctl.Nombres) == 0 {
+				return errors.New("falta el nombre del resultado antes de los dos puntos, por ejemplo mayor: 9")
+			}
 			if sigue, ok := strings.CutPrefix(resto, "sin orden "); ok {
 				ctl.SinOrden, resto = true, strings.TrimLeft(sigue, " ")
 			}

@@ -178,7 +178,15 @@ type manejador func(http.ResponseWriter, *http.Request, *Usuario) error
 // Manejador arma todas las rutas.
 func (s *Servidor) Manejador() http.Handler {
 	m := http.NewServeMux()
-	m.Handle("GET /estatico/", http.FileServerFS(estatico))
+	archivos := http.FileServerFS(estatico)
+	m.HandleFunc("GET /estatico/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") { // no muestra la lista de archivos
+			s.perdido(w, r)
+			return
+		}
+		archivos.ServeHTTP(w, r)
+	})
+	m.HandleFunc("/", s.perdido)
 	m.HandleFunc("GET /salud", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.base.db.PingContext(r.Context()); err != nil {
 			http.Error(w, "base", http.StatusServiceUnavailable)
@@ -235,6 +243,9 @@ func (s *Servidor) Manejador() http.Handler {
 
 	// Rechaza los pedidos que otra página haga con la sesión de un alumno o un profe.
 	proteccion := http.NewCrossOriginProtection()
+	proteccion.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.error(w, r, nil, falla{http.StatusForbidden, "Ese pedido vino desde otra página, y por seguridad no se hizo. Entrá al juez y probá de nuevo."})
+	}))
 	return cabeceras(proteccion.Handler(m))
 }
 
@@ -257,9 +268,30 @@ func cabeceras(h http.Handler) http.Handler {
 	})
 }
 
+// perdido contesta las direcciones que no existen.
+func (s *Servidor) perdido(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.quien(r)
+	s.error(w, r, u, noExiste)
+}
+
+// formulario lee lo que se mandó. Sin esto, uno que se pasa del tope llega como si estuviera vacío.
+func formulario(r *http.Request) error {
+	var grande *http.MaxBytesError
+	if err := r.ParseForm(); errors.As(err, &grande) {
+		return falla{http.StatusRequestEntityTooLarge, "Eso es demasiado largo: el tope es de 512 KB. Volvé atrás y acortalo."}
+	} else if err != nil {
+		return mal("El formulario llegó incompleto. Volvé atrás y mandalo de nuevo.")
+	}
+	return nil
+}
+
 func (s *Servidor) sinCuenta(f func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := f(w, r); err != nil {
+		err := formulario(r)
+		if err == nil {
+			err = f(w, r)
+		}
+		if err != nil {
 			s.error(w, r, nil, err)
 		}
 	}
@@ -274,7 +306,7 @@ func (s *Servidor) con(profe bool, f manejador) http.HandlerFunc {
 		}
 		if u == nil {
 			if r.Method != http.MethodGet || r.Header.Get("X-Parte") != "" {
-				http.Error(w, "Tu sesión terminó. Volvé a entrar en otra pestaña.", http.StatusUnauthorized)
+				s.error(w, r, nil, falla{http.StatusUnauthorized, "Tu sesión terminó. Volvé a entrar en otra pestaña."})
 				return
 			}
 			if r.URL.Path == "/" {
@@ -289,7 +321,7 @@ func (s *Servidor) con(profe bool, f manejador) http.HandlerFunc {
 		}
 		if profe && !u.Profe {
 			err = noExiste
-		} else {
+		} else if err = formulario(r); err == nil {
 			err = f(w, r, u)
 		}
 		if err != nil {

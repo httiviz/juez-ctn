@@ -5,9 +5,11 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Acá se busca cada resultado en lo que mostró el programa, como lo haría una persona: por el
@@ -36,7 +38,6 @@ func (t trozo) esNumero() bool { return t.palabra == "" }
 
 var (
 	reComparacion = regexp.MustCompile(`(?:[<>]=|[^-=]>|<|≥|≤) *$`)
-	reLetraFinal  = regexp.MustCompile(`\p{L}$`)
 	reTrozo       = regexp.MustCompile(`[-+]?\d+(?:\.\d+)?(?:[eE][-+]\d+)?|\p{Lu}+\p{Ll}*|\p{L}+`)
 	reComa        = regexp.MustCompile(`^,\d+`)
 )
@@ -62,12 +63,14 @@ func trozos(s string, coma bool) []trozo {
 			t.desde++ // en «3-5» el guion no es un signo
 			texto = texto[1:]
 		}
-		if m[0] > 0 {
-			antes := s[:m[0]]
-			if reComparacion.MatchString(antes) {
+		if antes := s[:m[0]]; antes != "" {
+			// Alcanza con mirar lo último: recorrer todo lo anterior en cada número tardaría minutos.
+			cerca := strings.TrimRight(antes, " ")
+			if reComparacion.MatchString(cerca[max(0, len(cerca)-8):]) {
 				continue // el 60 de «aprobados (>= 60)» no es un resultado
 			}
-			t.pegado = reLetraFinal.MatchString(antes)
+			letra, _ := utf8.DecodeLastRuneInString(antes)
+			t.pegado = unicode.IsLetter(letra)
 		}
 		if d := reComa.FindString(s[m[1]:]); coma && d != "" && !strings.ContainsAny(texto, ".eE") && !reComa.MatchString(s[m[1]+len(d):]) {
 			enLista := m[0] > 1 && s[m[0]-1] == ',' && s[m[0]-2] >= '0' && s[m[0]-2] <= '9'
@@ -123,6 +126,9 @@ var (
 	enlaces      = []string{"de", "del", "con", "en", "entre", "para", "sobre"}
 )
 
+// cercaDelNombre es hasta cuántas palabras después del nombre puede estar su resultado.
+const cercaDelNombre = 150
+
 // numeroDe busca el número que le corresponde a la palabra k: «Aprobados: 3» o «3 aprobados».
 // fuerte indica que están unidos por dos puntos o un igual: ahí no hay duda de cuál es.
 func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
@@ -143,7 +149,7 @@ func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 		if reDosPuntos.MatchString(s[ts[i].hasta:]) { // el resultado está en el renglón de abajo
 			return true
 		}
-		for j := i + 1; j < len(ts) && ts[j].renglon == ts[k].renglon; j++ {
+		for j := i + 1; j < min(len(ts), k+cercaDelNombre) && ts[j].renglon == ts[k].renglon; j++ {
 			if !numeroEn(j) {
 				continue
 			}
@@ -155,14 +161,14 @@ func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 		return false
 	}
 	despues, antes := -1, -1
-	for i := k + 1; i < len(ts) && ts[i].renglon == ts[k].renglon; i++ {
+	for i := k + 1; i < min(len(ts), k+cercaDelNombre) && ts[i].renglon == ts[k].renglon; i++ {
 		if numeroEn(i) && !deCartel(i) {
 			despues = i
 			break
 		}
 	}
 	palabrasAntes := 0
-	for i := k - 1; i >= 0 && ts[i].renglon == ts[k].renglon; i-- {
+	for i := k - 1; i >= 0 && palabrasAntes <= 3 && ts[i].renglon == ts[k].renglon; i-- {
 		if numeroEn(i) {
 			antes = i
 			break
@@ -186,11 +192,8 @@ func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 		return ts[antes], false, true
 	}
 	// «Mayor 9 Menor 1» termina en número; «9 mayor 1 menor», no
-	ultimo := k
-	for ultimo+1 < len(ts) && ts[ultimo+1].renglon == ts[k].renglon {
-		ultimo++
-	}
-	if ts[ultimo].esNumero() {
+	siguen := sort.Search(len(ts)-k, func(i int) bool { return ts[k+i].renglon > ts[k].renglon })
+	if ts[k+siguen-1].esNumero() {
 		return ts[despues], false, true
 	}
 	return ts[antes], false, true
@@ -260,19 +263,29 @@ var reNoNumero = regexp.MustCompile(`(?i)-?\b(?:nan|inf)\b`)
 
 var reOrden = regexp.MustCompile(`(?i)(?:menor|mayor|m[ií]nimo|m[aá]ximo) a (?:menor|mayor|m[ií]nimo|m[aá]ximo)`)
 
-func revisarNumero(s string, c Control, espera float64) (dio string, paso, hallado bool) {
+// tope es cuántos valores distintos puede mostrar con ese nombre: si son más, vale solo el último. Si
+// no, un programa que muestra «mayor: 1», «mayor: 2» y así hasta mil acertaría siempre.
+func revisarNumero(s string, c Control, espera float64, tope int) (dio string, paso, hallado bool) {
 	// «ordenado de menor a mayor: 1 3 5» no dice cuál es el menor.
 	s = reOrden.ReplaceAllStringFunc(s, func(x string) string { return strings.Repeat(" ", len(x)) })
 	ts := trozos(s, true)
 	seguro := false
+	var ultimo trozo
+	distintos := map[float64]bool{}
 	for _, n := range c.Nombres {
-		for _, k := range apariciones(ts, n) {
+		ks := apariciones(ts, n)
+		for _, k := range ks[max(0, len(ks)-maxApariciones):] {
 			t, fuerte, ok := numeroDe(s, ts, k)
 			if !ok || seguro && !fuerte {
 				continue
 			}
 			if fuerte && !seguro { // «Aprobados: 3» le gana a «90 Aprobado»
-				seguro, paso = true, false
+				seguro, paso, ultimo = true, false, trozo{}
+				clear(distintos)
+			}
+			distintos[t.numero] = true
+			if t.desde >= ultimo.desde {
+				ultimo = t
 			}
 			if hallado && paso {
 				continue
@@ -280,8 +293,13 @@ func revisarNumero(s string, c Control, espera float64) (dio string, paso, halla
 			dio, hallado, paso = s[t.desde:t.hasta], true, valeComo(t, espera, c.Margen)
 		}
 	}
+	if len(distintos) > tope {
+		dio, paso = s[ultimo.desde:ultimo.hasta], valeComo(ultimo, espera, c.Margen)
+	}
 	return dio, paso, hallado
 }
+
+const maxApariciones = 2000
 
 var (
 	afirma = []string{"si", "verdadero", "true", "ok"}
@@ -343,6 +361,7 @@ var (
 	reEspacios  = regexp.MustCompile(`[ \t]+`)
 	reRenglon   = regexp.MustCompile(` ?\n ?`)
 	reSoloSigno = regexp.MustCompile(`^[\s,;|\[\]{}-]+$`)
+	reDigitos   = regexp.MustCompile(`\d+`)
 )
 
 // revisarLista busca los números uno detrás del otro. Entre ellos puede haber una numeración
@@ -419,7 +438,7 @@ func revisarTextos(s string, espera, escritos []string) (falta, sobra string) {
 	}
 	// Un renglón es de la lista si es igual a los otros, sacando el dato y la numeración.
 	molde := func(renglon, dato string) string {
-		return regexp.MustCompile(`\d+`).ReplaceAllString(strings.Replace(strings.TrimSpace(renglon), dato, "\x00", 1), "#")
+		return reDigitos.ReplaceAllString(strings.Replace(strings.TrimSpace(renglon), dato, "\x00", 1), "#")
 	}
 	moldes, renglones := map[string]bool{}, strings.Split(s, "\n")
 	for _, r := range renglones {
@@ -462,13 +481,17 @@ func revisarPrograma(c *Caso, d dialogo) []Punto {
 	var r []Punto
 	final, todo := componer.Replace(d.final()), componer.Replace(d.todo())
 	ingresados := numerosDeEntrada(c.Entrada)
+	tope := 10 + strings.Count(c.Entrada, "\n") // uno por cada dato, como en una tabla, y algunos más
+	for _, a := range c.Archivos {
+		tope += len(strings.Fields(a))
+	}
 	for _, ctl := range c.Controles {
 		p := Punto{Nombre: ctl.nombre()}
 		switch v := ctl.Valor.(type) {
 		case float64:
 			p.Espera = Mostrar(v)
 			var hallado bool
-			if p.Dio, p.Paso, hallado = revisarNumero(final, ctl, v); !hallado {
+			if p.Dio, p.Paso, hallado = revisarNumero(final, ctl, v, tope); !hallado {
 				p.Pista = "No encontré «" + p.Nombre + "» con un número al lado. Mostralo con su nombre, por ejemplo " + mayuscula(p.Nombre) + ": 5"
 				if m := reNoNumero.FindString(final); m != "" {
 					n, _ := strconv.ParseFloat(strings.TrimPrefix(m, "-"), 64)

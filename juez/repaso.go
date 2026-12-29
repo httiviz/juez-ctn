@@ -252,7 +252,7 @@ func (mo molde) leer(d dialogo) (Control, bool) {
 	c := Control{Nombres: mo.control.Nombres}
 	switch mo.control.Valor.(type) {
 	case float64:
-		dio, _, hallado := revisarNumero(final, mo.control, 0)
+		dio, _, hallado := revisarNumero(final, mo.control, 0, math.MaxInt)
 		n, err := strconv.ParseFloat(strings.Replace(dio, ",", ".", 1), 64)
 		if !hallado || err != nil {
 			return c, false

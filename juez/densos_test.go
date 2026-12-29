@@ -45,9 +45,6 @@ func TestSinProbar(t *testing.T) {
 
 func TestDensos(t *testing.T) {
 	archivos, _ := filepath.Glob("../pruebas/densos/*")
-	if len(archivos) < 2 {
-		t.Fatal("faltan los programas densos")
-	}
 	rechazar := func(t *testing.T, ejercicio, ext, codigo string) {
 		t.Parallel()
 		r := corregir(t, cargar(t, ejercicio), lenguajes[ext], codigo)

@@ -12,3 +12,8 @@ datos: largo 0..99
 * "" => texto: ""
 * "z" => texto: "z"
 * "uno dos" => texto: "sod onu"
+
+errores:
+strlen(texto) - 1 --> strlen(texto) // mueve también el fin de cadena
+texto[fin] = aux; --> texto[fin] = texto[inicio]; // pierde una letra al intercambiar
+        fin--; --> // el final no se mueve

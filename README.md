@@ -98,7 +98,8 @@ como `datos/juez.db`.
 
 ## Escribir un ejercicio
 
-La página de cada ejercicio trae la guía completa del formato. Los de `ejercicios/` sirven de ejemplo:
+La página de cada ejercicio trae la guía completa del formato. Los de `ejercicios/` sirven de ejemplo.
+Esos son públicos, con sus casos ocultos y sus soluciones: para una nota, escribí los tuyos en el editor.
 
 ```
 * "" => 0                                     oculto para el alumno

@@ -506,22 +506,36 @@ func correrCaso(b *caja, e *Ejercicio, c *Caso, lenguaje, codigo string, cmd com
 func (p Parametro) dondeDifiere(espera, dio, entro any) string {
 	e, _ := espera.([]any)
 	d, _ := dio.([]any)
-	matriz := p.Tipo == Matriz || p.Tipo == MatrizDecimal
+	if p.Tipo == Matriz || p.Tipo == MatrizDecimal {
+		columnas := 0
+		if filas, _ := entro.([]any); len(filas) > 0 {
+			f, _ := filas[0].([]any)
+			columnas = len(f)
+		}
+		// En C los valores vienen uno detrás del otro; en Python, por filas.
+		if e, d = aplanar(espera), aplanar(dio); columnas == 0 || len(e) < 4 || len(e) != len(d) {
+			return ""
+		}
+		for i := range e {
+			if !iguales(e[i], d[i]) {
+				return primeroDistinto(fmt.Sprintf("%s[%d][%d]", p.Nombre, i/columnas, i%columnas), e[i], d[i])
+			}
+		}
+		return ""
+	}
 	if len(e) < 4 || len(e) != len(d) {
 		return ""
 	}
 	for i := range e {
-		if iguales(e[i], d[i]) {
-			continue
+		if !iguales(e[i], d[i]) {
+			return primeroDistinto(fmt.Sprintf("%s[%d]", p.Nombre, i), e[i], d[i])
 		}
-		donde := fmt.Sprintf("%s[%d]", p.Nombre, i)
-		if filas, ok := entro.([]any); ok && matriz {
-			n := len(filas[0].([]any))
-			donde = fmt.Sprintf("%s[%d][%d]", p.Nombre, i/n, i%n)
-		}
-		return fmt.Sprintf(". Lo primero distinto: en %s tenía que haber %s y hay %s", donde, Mostrar(e[i]), Mostrar(d[i]))
 	}
 	return ""
+}
+
+func primeroDistinto(donde string, espera, dio any) string {
+	return fmt.Sprintf(". Lo primero distinto: en %s tenía que haber %s y hay %s", donde, Mostrar(espera), Mostrar(dio))
 }
 
 // resumir arma la explicación de un caso de programa entero a partir de lo revisado.

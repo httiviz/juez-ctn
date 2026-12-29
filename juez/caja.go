@@ -160,7 +160,7 @@ func (b *caja) leer(espera time.Duration) (corrida, error) {
 	for {
 		trozo, err := b.sale.ReadSlice('\n')
 		linea = append(linea, trozo...)
-		if len(linea) > 2<<20 {
+		if len(linea) > 8<<20 { // los topes de capataz.py, en base64, suman algo más de 2 MB
 			return r, errors.New("respuesta demasiado larga")
 		}
 		if err == bufio.ErrBufferFull {

@@ -264,7 +264,9 @@ func servir(carpeta string, puerto int, o opciones) error {
 		fmt.Print(aviso)
 		fin, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer parar()
+		apagado := make(chan struct{})
 		go func() {
+			defer close(apagado)
 			<-fin.Done()
 			ctx, listo := context.WithTimeout(context.Background(), 5*time.Second)
 			defer listo()
@@ -278,6 +280,7 @@ func servir(carpeta string, puerto int, o opciones) error {
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
+		<-apagado // Serve vuelve enseguida: recién acá terminaron los pedidos, y se puede cerrar la base
 		return nil
 	})
 }
