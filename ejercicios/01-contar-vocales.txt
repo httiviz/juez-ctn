@@ -20,4 +20,4 @@ errores:
 c == 'U' --> c == 'Y' // cuenta la Y en vez de la U
 int total = 0; --> int total = 1; // el contador no arranca en 0
 i = 0; i < strlen(texto) --> i = 1; i < strlen(texto) // se saltea la primera letra
-i < strlen(texto) --> i < strlen(texto) - 1 // no mira la última letra
+total++; --> total = 1; // no acumula: siempre da 1

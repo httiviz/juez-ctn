@@ -17,16 +17,31 @@ func casoDe(t *testing.T, casos string) *Caso {
 }
 
 // La salida se lee fuera de la caja, sin límite de tiempo: una larga no puede trabar la corrección.
+// Se combinan de a dos pedazos repetidos, que es como se arma una salida que tarda.
 func TestSalidaLarga(t *testing.T) {
-	for _, x := range []string{"12 ", "mayor ", "mayor 9 ", "mayor: 9\n", "-", "1", "("} {
-		salida := strings.Repeat(x, 250_000/len(x))
-		for _, casos := range []string{`5 => mayor: 9`, `5 => mayor: si`, `5 => orden: [1, 2, 3]`, `5 => 8`, `5 => lista: ["a", "b"]`, `5 => orden: sin orden [3, 2]`} {
-			c, inicio := casoDe(t, casos), time.Now()
-			revisarPrograma(c, dialogo{pasos: []Paso{{Sale: salida}}})
-			if d := time.Since(inicio); d > 10*time.Second { // tarda menos de uno; antes eran minutos
-				t.Errorf("%q con %s: tardó %v", x, casos, d)
+	pedazos := []string{"mayor ", "mayor de 1 ", "mayor (1 ", "mayor: ", "mayor: 1, ", "mayor de 1: ", "mayor\n", "1 ", "1: ", "1 1, ", "1,1", "a", "a b ", " ", "(", ")", "no ", "\n", "é", "-"}
+	pedidos := []string{`5 => mayor|máximo|grande: 9`, `5 => mayor: si`, `5 => orden: [1, 1, 1]`, `5 => orden: sin orden [3, 2, 1]`, `5 => lista: ["a", "bcd"]`, `5 => 8`, `"abc" => "a b c"`}
+	var casos []*Caso
+	for _, x := range pedidos {
+		casos = append(casos, casoDe(t, x))
+	}
+	const largo = 20_000
+	for _, a := range pedazos {
+		t.Run(a, func(t *testing.T) {
+			t.Parallel()
+			for _, b := range pedazos {
+				for _, medio := range []string{"", "\n"} {
+					salida := strings.Repeat(a, largo/2/len(a)) + medio + strings.Repeat(b, largo/2/len(b)) + ":"
+					for i, c := range casos {
+						inicio := time.Now()
+						revisarPrograma(c, dialogo{pasos: []Paso{{Sale: salida}}})
+						if d := time.Since(inicio); d > 3*time.Second { // tarda décimas; sin los topes, más de 5 segundos
+							t.Errorf("%q, %q y %q con %s: tardó %v", a, medio, b, pedidos[i], d)
+						}
+					}
+				}
 			}
-		}
+		})
 	}
 }
 

@@ -32,9 +32,13 @@ type trozo struct {
 	hasta     int
 	renglon   int
 	pegado    bool // «PC125A»: es parte de una palabra
+	cierra    int  // dónde están los dos puntos o el igual con que termina su renglón, o -1
 }
 
 func (t trozo) esNumero() bool { return t.palabra == "" }
+
+// abreRenglon dice si después viene un cartel que termina en dos puntos: el resultado está abajo.
+func (t trozo) abreRenglon() bool { return t.cierra >= t.hasta }
 
 var (
 	reComparacion = regexp.MustCompile(`(?:[<>]=|[^-=]>|<|≥|≤) *$`)
@@ -47,18 +51,28 @@ var (
 func trozos(s string, coma bool) []trozo {
 	var r []trozo
 	renglon, hasta := 0, 0
+	fin, cierra := -1, -1 // del renglón actual
 	for _, m := range reTrozo.FindAllStringIndex(s, -1) {
 		if m[0] < hasta {
 			continue // los decimales de un número con coma
 		}
 		renglon += strings.Count(s[hasta:m[0]], "\n")
 		hasta = m[0]
+		if m[0] > fin {
+			fin, cierra = len(s), -1
+			if i := strings.IndexByte(s[m[0]:], '\n'); i >= 0 {
+				fin = m[0] + i
+			}
+			if x := len(strings.TrimRight(s[m[0]:fin], " \t\r\f")); s[m[0]+x-1] == ':' || s[m[0]+x-1] == '=' {
+				cierra = m[0] + x - 1
+			}
+		}
 		texto := s[m[0]:m[1]]
 		if c := texto[0]; !(c == '-' || c == '+' || c >= '0' && c <= '9') {
-			r = append(r, trozo{palabra: sinAcento.Replace(strings.ToLower(texto)), desde: m[0], hasta: m[1], renglon: renglon})
+			r = append(r, trozo{palabra: sinAcento.Replace(strings.ToLower(texto)), desde: m[0], hasta: m[1], renglon: renglon, cierra: cierra})
 			continue
 		}
-		t := trozo{desde: m[0], hasta: m[1], renglon: renglon}
+		t := trozo{desde: m[0], hasta: m[1], renglon: renglon, cierra: cierra}
 		if (texto[0] == '-' || texto[0] == '+') && m[0] > 0 && !strings.ContainsRune(" \n\t:=([,;|$", rune(s[m[0]-1])) {
 			t.desde++ // en «3-5» el guion no es un signo
 			texto = texto[1:]
@@ -121,13 +135,20 @@ var (
 	reAbre       = regexp.MustCompile(`[(\[]\s*$`) // «Mayor (9)»
 	reParentesis = regexp.MustCompile(`\([^()\n]*\)`)
 	reCorte      = regexp.MustCompile(`[,;|(\t]|\.(?:\s|$)|\s(?:y|e|-)\s`)
-	reDosPuntos  = regexp.MustCompile(`^[^\n]*[:=]\s*(?:\n|$)`)
 	reCelda      = regexp.MustCompile(`[^\s|]+(?: [^\s|]+)*`)
+	reUna        = regexp.MustCompile(`\S+`)
 	enlaces      = []string{"de", "del", "con", "en", "entre", "para", "sobre"}
 )
 
-// cercaDelNombre es hasta cuántas palabras después del nombre puede estar su resultado.
-const cercaDelNombre = 150
+// La salida se lee fuera de la caja y sin límite de tiempo: sin estos topes, un programa que
+// muestra miles de nombres y números en un solo renglón frena la corrección de todo el curso.
+const (
+	maxApariciones  = 500  // se miran las últimas veces que aparece un nombre
+	cercaDelNombre  = 150  // palabras entre el nombre y su resultado
+	lejosDelNombre  = 1000 // lo mismo, en bytes
+	numerosDeCartel = 8    // cuántos números puede tener el cartel antes del resultado
+	anchoDeTabla    = 4000 // bytes de un renglón de una tabla
+)
 
 // numeroDe busca el número que le corresponde a la palabra k: «Aprobados: 3» o «3 aprobados».
 // fuerte indica que están unidos por dos puntos o un igual: ahí no hay duda de cuál es.
@@ -137,35 +158,44 @@ func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 		return reCorte.MatchString(reAbre.ReplaceAllString(reParentesis.ReplaceAllString(entre(a, b), " "), " "))
 	}
 	numeroEn := func(i int) bool { return ts[i].esNumero() && !ts[i].pegado }
+	limite := k + 1
+	for limite < min(len(ts), k+cercaDelNombre) && ts[limite].renglon == ts[k].renglon && ts[limite].desde-ts[k].hasta < lejosDelNombre {
+		limite++
+	}
 
 	// deCartel: el 5 de «Promedio de los 5 alumnos: 72.5» y el 60 de «Aprobados (nota 60+): 3»
 	// son parte del cartel. El resultado es el que viene después.
 	deCartel := func(i int) bool {
 		abre := strings.Count(entre(k, i), "(") > strings.Count(entre(k, i), ")")
 		enlazado := slices.ContainsFunc(ts[k+1:i], func(t trozo) bool { return slices.Contains(enlaces, t.palabra) })
-		if !abre && !enlazado || abre && reSolo.MatchString(s[ts[i].hasta:]) {
+		if !abre && !enlazado || abre && reSolo.MatchString(s[ts[i].hasta:min(len(s), ts[i].hasta+lejosDelNombre)]) {
 			return false
 		}
-		if reDosPuntos.MatchString(s[ts[i].hasta:]) { // el resultado está en el renglón de abajo
+		if ts[i].abreRenglon() { // el resultado está en el renglón de abajo
 			return true
 		}
-		for j := i + 1; j < min(len(ts), k+cercaDelNombre) && ts[j].renglon == ts[k].renglon; j++ {
+		for j := i + 1; j < limite; j++ {
 			if !numeroEn(j) {
 				continue
 			}
 			if abre && strings.Count(entre(i, j), ")") == 0 {
 				continue
 			}
-			return !corta(k, j) && (abre || strings.ContainsAny(entre(i, j), ":="))
+			return (abre || strings.ContainsAny(entre(i, j), ":=")) && !corta(k, j)
 		}
 		return false
 	}
 	despues, antes := -1, -1
-	for i := k + 1; i < min(len(ts), k+cercaDelNombre) && ts[i].renglon == ts[k].renglon; i++ {
-		if numeroEn(i) && !deCartel(i) {
+	saltados := 0
+	for i := k + 1; i < limite; i++ {
+		if !numeroEn(i) {
+			continue
+		}
+		if saltados == numerosDeCartel || !deCartel(i) {
 			despues = i
 			break
 		}
+		saltados++
 	}
 	palabrasAntes := 0
 	for i := k - 1; i >= 0 && palabrasAntes <= 3 && ts[i].renglon == ts[k].renglon; i-- {
@@ -180,7 +210,7 @@ func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 	if despues >= 0 && !cortaDespues && strings.ContainsAny(entre(k, despues), ":=>") {
 		return ts[despues], true, true
 	}
-	if palabrasAntes > 3 || despues < 0 && reDosPuntos.MatchString(s[ts[k].hasta:]) {
+	if palabrasAntes > 3 || despues < 0 && ts[k].abreRenglon() {
 		antes = -1
 	}
 	switch {
@@ -192,27 +222,33 @@ func numeroDe(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 		return ts[antes], false, true
 	}
 	// «Mayor 9 Menor 1» termina en número; «9 mayor 1 menor», no
-	siguen := sort.Search(len(ts)-k, func(i int) bool { return ts[k+i].renglon > ts[k].renglon })
-	if ts[k+siguen-1].esNumero() {
+	if ts[finDeRenglon(ts, k)-1].esNumero() {
 		return ts[despues], false, true
 	}
 	return ts[antes], false, true
 }
 
+// finDeRenglon da la posición del primer trozo que ya no está en el renglón del trozo k.
+func finDeRenglon(ts []trozo, k int) int {
+	return k + sort.Search(len(ts)-k, func(i int) bool { return ts[k+i].renglon > ts[k].renglon })
+}
+
 // numeroDeAbajo busca el resultado en el renglón que sigue al cartel: solo, o en su columna si es
 // una tabla con los nombres arriba.
 func numeroDeAbajo(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
-	i := k + 1
-	for i < len(ts) && ts[i].renglon == ts[k].renglon {
-		i++
-	}
+	i := finDeRenglon(ts, k)
 	if i == len(ts) || ts[i].renglon > ts[k].renglon+3 {
 		return t, false, false
 	}
+	primero := sort.Search(k, func(j int) bool { return ts[j].renglon >= ts[k].renglon })
+	fin := finDeRenglon(ts, i)
+	tabla := ts[i-1].hasta-ts[primero].desde <= anchoDeTabla && ts[fin-1].hasta-ts[i].desde <= anchoDeTabla
 	var abajo []trozo
-	for j := i; j < len(ts) && ts[j].renglon == ts[i].renglon; j++ {
-		if ts[j].esNumero() && !ts[j].pegado {
-			abajo = append(abajo, ts[j])
+	for _, x := range ts[i:fin] {
+		if x.esNumero() && !x.pegado {
+			if abajo = append(abajo, x); len(abajo) > 1 && !tabla {
+				return t, false, false
+			}
 		}
 	}
 	if len(abajo) == 0 {
@@ -225,8 +261,7 @@ func numeroDeAbajo(s string, ts []trozo, k int) (t trozo, fuerte, ok bool) {
 	renglon := func(x trozo) string { r, _, _ := strings.Cut(s[inicio(x):], "\n"); return r }
 	titulos, celdas := reCelda.FindAllStringIndex(renglon(ts[k]), -1), reCelda.FindAllStringIndex(renglon(ts[i]), -1)
 	if len(titulos) == 1 && len(celdas) == 1 { // separados por un solo espacio
-		una := regexp.MustCompile(`\S+`)
-		titulos, celdas = una.FindAllStringIndex(renglon(ts[k]), -1), una.FindAllStringIndex(renglon(ts[i]), -1)
+		titulos, celdas = reUna.FindAllStringIndex(renglon(ts[k]), -1), reUna.FindAllStringIndex(renglon(ts[i]), -1)
 	}
 	corre := len(celdas) - len(titulos) // 1 si adelante va el nombre del renglón
 	if len(titulos) < 2 || corre < 0 || corre > 1 {
@@ -298,8 +333,6 @@ func revisarNumero(s string, c Control, espera float64, tope int) (dio string, p
 	}
 	return dio, paso, hallado
 }
-
-const maxApariciones = 2000
 
 var (
 	afirma = []string{"si", "verdadero", "true", "ok"}
@@ -376,11 +409,16 @@ func revisarLista(s string, espera []float64, sinOrden bool) (paso, sobra bool) 
 
 func revisarListaCon(s string, espera []float64, sinOrden, coma bool) (paso, sobra bool) {
 	ns := slices.DeleteFunc(numerosDe(s, coma), func(t trozo) bool { return t.pegado })
-	separa := func(i int) string { // lo que hay entre un número y el que le sigue
+	vistos := map[int]string{}
+	separa := func(i int) (x string) { // lo que hay entre un número y el que le sigue
 		if i < 0 || i+1 >= len(ns) {
 			return "\x00"
 		}
-		x := s[ns[i].hasta:ns[i+1].desde]
+		if x, ya := vistos[i]; ya {
+			return x
+		}
+		defer func() { vistos[i] = x }()
+		x = s[ns[i].hasta:ns[i+1].desde]
 		if reYFinal.MatchString(x) {
 			x = ", " // «1, 3, 5 y 7»
 		}
@@ -448,10 +486,12 @@ func revisarTextos(s string, espera, escritos []string) (falta, sobra string) {
 			}
 		}
 	}
+	sobrantes := slices.DeleteFunc(slices.Clone(escritos), func(t string) bool {
+		return len(t) <= 2 || slices.ContainsFunc(espera, func(x string) bool { return strings.Contains(x, t) || strings.Contains(t, x) })
+	})
 	for _, r := range renglones {
-		for _, t := range escritos {
-			if len(t) > 2 && !slices.ContainsFunc(espera, func(x string) bool { return strings.Contains(x, t) || strings.Contains(t, x) }) &&
-				strings.Contains(r, t) && moldes[molde(r, t)] {
+		for _, t := range sobrantes {
+			if strings.Contains(r, t) && moldes[molde(r, t)] {
 				return "", t
 			}
 		}
@@ -624,6 +664,9 @@ func numerosDeEntrada(entrada string) []float64 {
 
 // pistaLista explica en qué se diferencia la lista mostrada de la que tenía que ser.
 func pistaLista(s string, espera, ingresados []float64, sobra bool) (dio, pista string) {
+	if len(s) > 20_000 { // cada pista relee todo
+		return "", "mostrás muchísimo más de lo que se pide: fijate si un ciclo da vueltas de más"
+	}
 	al := slices.Clone(espera)
 	slices.Reverse(al)
 	if ok, _ := revisarLista(s, al, false); ok && !slices.Equal(al, espera) {
